@@ -1,10 +1,9 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
+import { calculateLoaded, calculateOnce } from "../calculation.js";
 import {
   applyMutation,
   type CellMutation,
-  calculateLoaded,
-  calculateOnce,
   createOrLoadWorkbook,
   type ProfileId,
   saveWorkbook,

@@ -1,8 +1,8 @@
 import { cellToA1, normalizeRange, parseCellRef, parseRangeRef } from "../a1.js";
+import { calculateOnce } from "../calculation.js";
 import {
   applyMutation,
   type CellMutation,
-  calculateOnce,
   errorName,
   FormulonError,
   findSheetIndex,

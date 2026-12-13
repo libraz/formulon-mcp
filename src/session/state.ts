@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 
+import { hasPendingCalculation } from "../calculation.js";
 import {
   createOrLoadWorkbook,
-  hasPendingCalculation,
   type LossCounters,
   type ProfileId,
   readLosses,

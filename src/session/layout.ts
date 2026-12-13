@@ -1,4 +1,5 @@
-import { calculateOnce, findSheetIndex, okStatus, type Workbook } from "../formulon.js";
+import { calculateOnce } from "../calculation.js";
+import { findSheetIndex, okStatus, type Workbook } from "../formulon.js";
 import { preflightLayout } from "../layout/preflight.js";
 import type { LayoutOperation, PreparedLayoutOperation } from "../layout/types.js";
 import { writePrintSettings } from "../print.js";

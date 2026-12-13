@@ -1,12 +1,6 @@
 import { PivotAxis } from "@libraz/formulon";
-import {
-  calculateOnce,
-  nativeToJson,
-  okStatus,
-  resultToJson,
-  StatusCode,
-  statusError,
-} from "../formulon.js";
+import { calculateOnce } from "../calculation.js";
+import { nativeToJson, okStatus, resultToJson, StatusCode, statusError } from "../formulon.js";
 import {
   AGGREGATIONS,
   assignAxes,

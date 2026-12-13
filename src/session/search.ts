@@ -1,5 +1,6 @@
 import { cellToA1 } from "../a1.js";
-import { calculateOnce, okStatus, type Sheet, StatusCode, statusError } from "../formulon.js";
+import { calculateOnce } from "../calculation.js";
+import { okStatus, type Sheet, StatusCode, statusError } from "../formulon.js";
 import { cellDisplayText, searchSheets, sheetName, taggedValue, textValue } from "./shared.js";
 import { getSession, publicInfo, touch } from "./state.js";
 

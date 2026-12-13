@@ -1,8 +1,8 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { cellToA1, normalizeRange, parseCellRef, parseSelectionRef } from "../a1.js";
+import { calculateOnce } from "../calculation.js";
 import { buildDocument, type DocumentSpec } from "../document.js";
 import {
-  calculateOnce,
   findSheetIndex,
   resolveUserPath,
   resultToJson,
