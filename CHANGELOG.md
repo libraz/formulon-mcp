@@ -67,7 +67,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   legacy array formula. Those cells hold formula results, so only the anchor's
   formula is rewritten, and a legacy array formula keeps its block. A write
   there used to block the spill, fail on the array member, or turn the array
-  into a single-cell formula.
+  into a single-cell formula. `formulon_find_cells` follows the same rule: it
+  matches a legacy array formula once, at its anchor, and the other cells of
+  the array by value, as it already did for spilled cells. It listed the
+  formula at every cell of the array and never matched their values.
 - `formulon_preview_range` lets text overflow into empty neighbouring cells as
   Excel does. Overflow follows the horizontal alignment and stops at a cell
   that holds a value or formula, at a merge, and at the edge of the previewed
