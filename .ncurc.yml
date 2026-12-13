@@ -1,6 +1,9 @@
 # Packages `ncu -u` must not raise, and why. Drop an entry once its blocker is
-# gone so the next run picks the package up again. Nothing is held right now.
-reject: []
+# gone so the next run picks the package up again.
+reject:
+  # @types/node: follows the runtime floor (engines node >=22, CI tests 22), so
+  # code cannot compile against an API Node 22 lacks. Lift when the floor moves.
+  - "@types/node"
 
 # Yarn refuses to install versions younger than npmMinimalAgeGate (24h by default),
 # so proposing them here would only produce an uninstallable package.json.
