@@ -70,6 +70,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that holds a value or formula, at a merge, and at the edge of the previewed
   range. Wrapped, shrink-to-fit, merged, fill and justify cells, numbers and
   booleans stay inside their cells.
+- `formulon_preview_range` centres a boolean or error value under General
+  alignment, as Excel does; it drew them left-aligned.
 - A merge, comment, hyperlink, validation or conditional-format edit that the
   engine applied before its calculation failed marks the session dirty, so it
   shows as an unsaved change. A refused edit leaves the session clean.
