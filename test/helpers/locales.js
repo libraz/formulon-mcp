@@ -1,0 +1,16 @@
+export const LOCALE_CODES = [
+  "en_US",
+  "ja_JP",
+  "de_DE",
+  "fr_FR",
+  "es_ES",
+  "es_MX",
+  "pt_BR",
+  "it_IT",
+  "nl_NL",
+  "ru_RU",
+  "zh_CN",
+  "zh_TW",
+  "ko_KR",
+  "th_TH",
+];
