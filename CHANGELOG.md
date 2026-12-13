@@ -7,6 +7,73 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-13
+
+### BREAKING
+
+- The server runs on `@libraz/formulon` 0.20, which calculates circular
+  references as Excel does; see the engine's
+  [upgrade guide](https://github.com/libraz/formulon/blob/main/docs/releases/upgrading-0.20.md).
+  Without iterative calculation, the cells of a circular reference and the
+  formulas that read them keep their previous values, or 0, where they read
+  `#REF!`.
+- A session opened from a file keeps the file's cached formula results, as
+  Excel does on open. The `profile` given at open governs what calculates
+  afterwards. Files saved by Formulon 0.19 or earlier were reloaded with every
+  formula pending, so they were re-evaluated under the open profile; they now
+  keep their cached values like any Excel-saved file.
+  `formulon_recalc_session` with `full: true` re-evaluates every formula.
+- `recalc` means "calculate what is pending" on every tool that takes it. On
+  `formulon_inspect_workbook`, `formulon_get_cell` with `path` and
+  `formulon_update_workbook`, a file saved by Formulon 0.19 or earlier now keeps
+  its cached results under `recalc: true`. The new `full: true` evaluates every
+  formula under the profile.
+- A sheet that declares no default row height lays out at the profile's
+  Normal-font height, 15 pt for Calibri 11 on Windows profiles, where it used
+  102/7 pt. Previews, image anchors and display geometry follow.
+
+### Added
+
+- `formulon_recalc_session`, `formulon_inspect_workbook`, `formulon_get_cell`
+  (with `path`) and `formulon_update_workbook` take `full: true` to evaluate
+  every formula. Calls to host or add-in functions then read `#NAME?`, and an
+  iterating circular reference advances once.
+- `formulon_inspect_session` and `formulon_inspect_workbook` report
+  `circularReferences` (`Sheet!A1`), available straight after a load. The list
+  is empty while iterative calculation is on, as the engine reports it.
+
+### Changed
+
+- One tool call is one calculation. The edits of `formulon_set_cells`,
+  `formulon_set_range`, `formulon_replace_cells`, `formulon_apply_layout`,
+  `formulon_build_document`, `formulon_create_pivot` and
+  `formulon_update_workbook` run together and calculate once, so an iterating
+  circular reference advances once per call. Under automatic calculation no
+  tool recalculates after its edits or before a read, because both are already
+  current. Under manual calculation a `recalc` read recalculates only when
+  something is pending.
+- `formulon_replace_cells` finds every match before it writes anything, as
+  Excel's Replace All does.
+- An error from a calculation that followed an applied edit says that the edit
+  was applied.
+- A data table add fills its results without recalculating the workbook.
+
+### Fixed
+
+- `formulon_replace_cells` no longer writes into a spill range or a cell of a
+  legacy array formula. Those cells hold formula results, so only the anchor's
+  formula is rewritten, and a legacy array formula keeps its block. A write
+  there used to block the spill, fail on the array member, or turn the array
+  into a single-cell formula.
+- `formulon_preview_range` lets text overflow into empty neighbouring cells as
+  Excel does. Overflow follows the horizontal alignment and stops at a cell
+  that holds a value or formula, at a merge, and at the edge of the previewed
+  range. Wrapped, shrink-to-fit, merged, fill and justify cells, numbers and
+  booleans stay inside their cells.
+- Merge, comment, hyperlink, validation and conditional-format edits mark the
+  session dirty before calling the engine, so an edit that fails after it was
+  applied still shows as an unsaved change.
+
 ## [0.12.0] - 2026-11-23
 
 ### BREAKING
