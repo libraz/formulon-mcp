@@ -1,7 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { auditSessionFormulas } from "../session/audit.js";
-import { fail, ok, sheetRefSchema } from "./shared.js";
+import { fail, ok, readRecalcSchema, sheetRefSchema } from "./shared.js";
 
 /** Registers the bounded formula-pattern audit. */
 export function registerAuditTools(server: McpServer): void {
@@ -25,7 +25,7 @@ export function registerAuditTools(server: McpServer): void {
         minPeers: z.number().int().min(3).max(20).default(3),
         maxCells: z.number().int().min(1).max(50_000).default(50_000),
         maxFindings: z.number().int().min(1).max(500).default(100),
-        recalc: z.boolean().default(false),
+        recalc: readRecalcSchema,
       },
     },
     ({ sessionId, sheet, range, direction, window, minPeers, maxCells, maxFindings, recalc }) => {

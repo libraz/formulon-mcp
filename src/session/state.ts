@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import {
   createOrLoadWorkbook,
+  hasPendingCalculation,
   type LossCounters,
   type ProfileId,
   readLosses,
@@ -74,10 +75,11 @@ export async function openSession(
     if (sessions.has(id)) {
       throw statusError(StatusCode.AlreadyExists, "session already exists", `session=${id}`);
     }
-    // Excel caches formula results, but the engine leaves formula cells blank
-    // until recalculated. Recalc once on open so the first read of a formula
-    // cell returns its computed value rather than a stale blank.
-    workbook.recalc();
+    // A loaded workbook keeps its cached results, as Excel does on open. Under manual
+    // calculation reads do not calculate, so formulas pending in the file are settled here.
+    if (hasPendingCalculation(workbook)) {
+      workbook.recalc();
+    }
     const createdAt = nowIso();
     const session: WorkbookSession = {
       id,
@@ -98,6 +100,18 @@ export async function openSession(
     if (!(registered || workbook.disposed)) {
       workbook.dispose();
     }
+  }
+}
+
+/**
+ * Calculates what is pending before a session read that asked for a recalc. Only manual
+ * calculation with dirty cells needs it; the recalc changes results, so the session is marked
+ * dirty first.
+ */
+export function calculateSessionPending(session: WorkbookSession): void {
+  if (hasPendingCalculation(session.workbook)) {
+    touch(session, true);
+    session.workbook.recalc();
   }
 }
 

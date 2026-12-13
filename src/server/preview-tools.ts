@@ -2,7 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { jsonText } from "../formulon.js";
 import { previewSessionRange } from "../session/preview.js";
-import { fail, sheetRefSchema } from "./shared.js";
+import { fail, readRecalcSchema, sheetRefSchema } from "./shared.js";
 
 export function registerPreviewTools(server: McpServer): void {
   server.registerTool(
@@ -20,10 +20,7 @@ export function registerPreviewTools(server: McpServer): void {
         scale: z.number().min(0.25).max(2).default(1),
         showGridLines: z.boolean().default(false),
         showPageBreaks: z.boolean().default(true),
-        recalc: z
-          .boolean()
-          .default(false)
-          .describe("Recalculate before rendering; marks the session dirty."),
+        recalc: readRecalcSchema,
         outputPath: z.string().optional().describe("Optional .png or .svg artifact path."),
       },
     },

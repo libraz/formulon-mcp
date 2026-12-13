@@ -1,5 +1,12 @@
 import { PivotAxis } from "@libraz/formulon";
-import { nativeToJson, okStatus, resultToJson, StatusCode, statusError } from "../formulon.js";
+import {
+  calculateOnce,
+  nativeToJson,
+  okStatus,
+  resultToJson,
+  StatusCode,
+  statusError,
+} from "../formulon.js";
 import {
   AGGREGATIONS,
   assignAxes,
@@ -19,7 +26,13 @@ import {
   validateRangeSize,
 } from "./pivot-source.js";
 import { spillRecord } from "./shared.js";
-import { getSession, publicInfo, touch, type WorkbookSession } from "./state.js";
+import {
+  calculateSessionPending,
+  getSession,
+  publicInfo,
+  touch,
+  type WorkbookSession,
+} from "./state.js";
 
 export type {
   CreatePivotOptions,
@@ -92,8 +105,7 @@ export function createSessionPivot(id: string, options: CreatePivotOptions) {
   const request = validatePivotRequest(session, options);
 
   if (formulaInRange(session, request.sourceRange)) {
-    touch(session, true);
-    session.workbook.recalc();
+    calculateSessionPending(session);
   }
   const source = readSource(session, request.sourceRange, request.sourceLimit);
   // Formula headers can change after recalc, so repeat all header/axis checks
@@ -106,85 +118,89 @@ export function createSessionPivot(id: string, options: CreatePivotOptions) {
     request.values,
   );
 
-  let cacheId: number | undefined;
-  let pivotIndex: number | undefined;
-  try {
-    touch(session, true);
-    const cache = session.workbook.addPivotCache();
-    cacheId = cache.cacheId;
-    const { firstRow, firstCol, lastRow, lastCol } = source.range;
-    cache.setWorksheetSource({
-      range: { sheet: source.range.sheet, rect: { firstRow, firstCol, lastRow, lastCol } },
-    });
-
-    // The engine reads the records from the worksheet source, as Excel's Refresh does.
-    cache.refresh();
-    const fields = cache.listFields().map((field) => field.name);
-    if (fields.join("\u0000") !== source.headers.join("\u0000")) {
-      throw statusError(
-        StatusCode.InvalidArgument,
-        `pivot cache fields ${JSON.stringify(fields)} differ from the source headers ${JSON.stringify(source.headers)}`,
-      );
-    }
-
-    const pivot = session.workbook.sheet(request.target.sheet).addPivot({
-      name: request.name,
-      cacheId,
-      anchor: { row: request.target.row, col: request.target.col },
-    });
-    pivotIndex = pivot.index;
-
-    // A value field is placed by addDataField below; only the row, column and page axes are set here.
-    for (const fieldIndex of source.headers.keys()) {
-      const axis = resolved.assignments.get(fieldIndex);
-      if (axis !== undefined && axis !== PivotAxis.Value) {
-        pivot.setFieldAxis(fieldIndex, axis);
-      }
-    }
-
-    pivot.setRowFieldOrder(request.rows.map((field) => resolveFieldIndex(source.headers, field)));
-    pivot.setColumnFieldOrder(
-      request.columns.map((field) => resolveFieldIndex(source.headers, field)),
-    );
-
-    for (const value of request.values) {
-      pivot.addDataField({
-        name: value.name,
-        fieldIndex: resolveFieldIndex(source.headers, value.field),
-        aggregation: AGGREGATIONS[value.aggregation],
-        ...(value.format === undefined ? {} : { numberFormat: value.format }),
+  // The cache, the report and any cleanup are one action, calculated once.
+  const created = calculateOnce(session.workbook, false, () => {
+    let cacheId: number | undefined;
+    let pivotIndex: number | undefined;
+    try {
+      touch(session, true);
+      const cache = session.workbook.addPivotCache();
+      cacheId = cache.cacheId;
+      const { firstRow, firstCol, lastRow, lastCol } = source.range;
+      cache.setWorksheetSource({
+        range: { sheet: source.range.sheet, rect: { firstRow, firstCol, lastRow, lastCol } },
       });
-    }
 
-    pivot.setReportLayout(request.layout);
-    if (request.totals) {
-      pivot.updateGrandTotals(request.totals);
+      // The engine reads the records from the worksheet source, as Excel's Refresh does.
+      cache.refresh();
+      const fields = cache.listFields().map((field) => field.name);
+      if (fields.join("\u0000") !== source.headers.join("\u0000")) {
+        throw statusError(
+          StatusCode.InvalidArgument,
+          `pivot cache fields ${JSON.stringify(fields)} differ from the source headers ${JSON.stringify(source.headers)}`,
+        );
+      }
+
+      const pivot = session.workbook.sheet(request.target.sheet).addPivot({
+        name: request.name,
+        cacheId,
+        anchor: { row: request.target.row, col: request.target.col },
+      });
+      pivotIndex = pivot.index;
+
+      // A value field is placed by addDataField below; only the row, column and page axes are set here.
+      for (const fieldIndex of source.headers.keys()) {
+        const axis = resolved.assignments.get(fieldIndex);
+        if (axis !== undefined && axis !== PivotAxis.Value) {
+          pivot.setFieldAxis(fieldIndex, axis);
+        }
+      }
+
+      pivot.setRowFieldOrder(request.rows.map((field) => resolveFieldIndex(source.headers, field)));
+      pivot.setColumnFieldOrder(
+        request.columns.map((field) => resolveFieldIndex(source.headers, field)),
+      );
+
+      for (const value of request.values) {
+        pivot.addDataField({
+          name: value.name,
+          fieldIndex: resolveFieldIndex(source.headers, value.field),
+          aggregation: AGGREGATIONS[value.aggregation],
+          ...(value.format === undefined ? {} : { numberFormat: value.format }),
+        });
+      }
+
+      pivot.setReportLayout(request.layout);
+      if (request.totals) {
+        pivot.updateGrandTotals(request.totals);
+      }
+      return { cacheId, pivotIndex, layout: pivot.getLayout() };
+    } catch (error) {
+      // Only remove objects created by this operation. Any failure remains dirty
+      // and unrelated tables, pivots, and workbook edits are left untouched.
+      cleanupPivot(session, request.target.sheet, pivotIndex, cacheId);
+      touch(session, true);
+      throw error;
     }
-    const layout = pivot.getLayout();
-    return {
-      session: publicInfo(session),
-      source: {
-        sheet: source.range.sheet,
-        sheetName: source.range.sheetName,
-        ref: source.range.ref,
-        headers: source.headers,
-        rows: source.records.length,
-      },
-      target: request.target,
-      cacheId,
-      pivotIndex,
-      spill: spillRecord(session, request.target.sheet, request.target.row, request.target.col),
-      layout: resultToJson({
-        rect: layout.range,
-        cells: layout.cells.map((cell) => ({ ...cell, value: nativeToJson(cell.value) })),
-      }),
-      status: okStatus(),
-    };
-  } catch (error) {
-    // Only remove objects created by this operation. Any failure remains dirty
-    // and unrelated tables, pivots, and workbook edits are left untouched.
-    cleanupPivot(session, request.target.sheet, pivotIndex, cacheId);
-    touch(session, true);
-    throw error;
-  }
+  });
+  // Read after the calculation, so the report's spill state is current.
+  return {
+    session: publicInfo(session),
+    source: {
+      sheet: source.range.sheet,
+      sheetName: source.range.sheetName,
+      ref: source.range.ref,
+      headers: source.headers,
+      rows: source.records.length,
+    },
+    target: request.target,
+    cacheId: created.cacheId,
+    pivotIndex: created.pivotIndex,
+    spill: spillRecord(session, request.target.sheet, request.target.row, request.target.col),
+    layout: resultToJson({
+      rect: created.layout.range,
+      cells: created.layout.cells.map((cell) => ({ ...cell, value: nativeToJson(cell.value) })),
+    }),
+    status: okStatus(),
+  };
 }

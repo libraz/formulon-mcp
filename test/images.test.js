@@ -569,9 +569,9 @@ test("rejects a move whose anchor is not a cell on the selected sheet", async ()
       // Nothing was applied by any refused move, size arguments included.
       assert.deepEqual(await listPictures(client, sessionId), before);
 
-      // The last cell is a valid address, but a picture anchored there would run off the sheet.
+      // The last cell is a valid address, but a picture taller than its 15 pt row runs off the sheet.
       assert.match(
-        errorPayload(await move({ anchor: "XFD1048576" })),
+        errorPayload(await move({ anchor: "XFD1048576", height: { size: 30 } })),
         /InvalidArgument: Picture\.update .*within the sheet/,
       );
       assert.deepEqual(await listPictures(client, sessionId), before);

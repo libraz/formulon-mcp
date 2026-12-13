@@ -9,7 +9,7 @@ import {
   setSessionRange,
   setSessionSheetView,
 } from "../sessions.js";
-import { fail, ok, sheetRefSchema } from "./shared.js";
+import { editRecalcSchema, fail, ok, sheetRefSchema } from "./shared.js";
 
 const cellMutationSchema = z.discriminatedUnion("type", [
   z.object({
@@ -71,7 +71,7 @@ export function registerMutationTools(server: McpServer): void {
         "Apply cell mutations to an open workbook session. Cells may use A1 refs or zero-based row/col.",
       inputSchema: {
         sessionId: z.string(),
-        recalc: z.boolean().default(true),
+        recalc: editRecalcSchema,
         mutations: z.array(cellMutationSchema).min(1).max(10_000),
       },
     },
@@ -100,7 +100,7 @@ export function registerMutationTools(server: McpServer): void {
           .array(z.array(rangeWriteCellSchema))
           .min(1)
           .describe("Row-major 2D array of cell values."),
-        recalc: z.boolean().default(true),
+        recalc: editRecalcSchema,
       },
     },
     ({ sessionId, start, sheet, values, recalc }) => {

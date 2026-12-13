@@ -153,6 +153,11 @@ test("opens a session under an Excel profile", async () => {
 
     await openSession(file, "profile-loaded", "mac-365-ja_JP");
     assert.equal(profileOf("profile-loaded"), "mac-365-ja_JP");
+    // A loaded file keeps its cached result; only a full recalc evaluates it under the profile.
+    assert.equal(getSessionCellByA1("profile-loaded", "A1").value.value, "ＡＢ");
+    recalcSession("profile-loaded");
+    assert.equal(getSessionCellByA1("profile-loaded", "A1").value.value, "ＡＢ");
+    recalcSession("profile-loaded", true);
     assert.equal(getSessionCellByA1("profile-loaded", "A1").value.value, "AB");
     closeSession("profile-loaded");
 
@@ -384,7 +389,11 @@ for (const row of PROFILE_CASES) {
                 expected.chosen,
               );
             }
-            // Opening recalculates, so a loaded workbook folds under ja_JP only.
+            if (source === "loaded") {
+              // A loaded workbook keeps the result cached under the default profile.
+              assert.equal(getSessionCellByA1(id, "A1").value.value, "ＡＢ");
+              recalcSession(id, true);
+            }
             assert.equal(getSessionCellByA1(id, "A1").value.value, folds ? "AB" : "ＡＢ");
           } finally {
             closeSession(id);
@@ -404,6 +413,10 @@ for (const row of PROFILE_CASES) {
             );
           }
           workbook.recalc();
+          if (source === "loaded") {
+            assert.equal(valueToJson(sheet.getTypedValue(0, 0)).value, "ＡＢ");
+            workbook.recalcFull();
+          }
           assert.equal(valueToJson(sheet.getTypedValue(0, 0)).value, folds ? "AB" : "ＡＢ");
         } finally {
           workbook.dispose();

@@ -1,4 +1,5 @@
 import {
+  editApplied,
   loadedFormulon,
   resultToJson,
   StatusCode,
@@ -112,7 +113,16 @@ export function callLabeled(
   operation: (workbook: Workbook) => unknown,
 ) {
   const session = getSession(id);
-  const result = operation(session.workbook);
+  let result: unknown;
+  try {
+    result = operation(session.workbook);
+  } catch (error) {
+    // A refused write leaves the session clean; an applied one whose calculation failed does not.
+    if (editApplied(error)) {
+      touch(session, true);
+    }
+    throw error;
+  }
   touch(session, access === "write");
   return { session: publicInfo(session), method, result: resultToJson(result ?? null) };
 }

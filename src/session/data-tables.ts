@@ -90,7 +90,8 @@ export function addSessionDataTable(
     rowInput,
     columnInput: colInput,
   });
-  session.workbook.recalc();
+  // Fills the results without a whole-workbook recalc, which would advance an iterating cycle.
+  session.workbook.recalcDataTables();
   return {
     session: publicInfo(session),
     sheet: sheetIndex,

@@ -50,6 +50,34 @@ export const profileSchema = z
     "Excel profile id: mac or win host with en_US, ja_JP, de_DE, fr_FR, es_ES, es_MX, pt_BR, it_IT, nl_NL, ru_RU, zh_CN, zh_TW, ko_KR or th_TH, for example win-365-ja_JP.",
   );
 
+/** `recalc` on a session read: only Manual calculation leaves anything pending. */
+export const readRecalcSchema = z
+  .boolean()
+  .default(false)
+  .describe(
+    "Calculate what is pending before reading; only Manual calculation leaves anything pending, and that recalc marks the session dirty.",
+  );
+
+/** `recalc` on an edit tool: the edits are one calculation, and Manual calculation waits for this. */
+export const editRecalcSchema = z
+  .boolean()
+  .default(true)
+  .describe(
+    "Calculate what the edits leave pending. The edits are one calculation; only Manual calculation leaves anything pending.",
+  );
+
+/** What `recalc` does to a workbook a one-shot tool loads from a path. */
+export const LOADED_RECALC =
+  "Calculate what the file marks as needing calculation (volatile and always-calculate formulas, a file flagged for calculation on load), as Excel does on open; other formulas keep their cached results.";
+
+/** `full` on a one-shot tool: re-evaluate everything, at the stated cost. */
+export const fullSchema = z
+  .boolean()
+  .default(false)
+  .describe(
+    "Evaluate every formula under the profile, including results the file cached. Calls to host or add-in functions become #NAME?, and an iterating circular reference advances once.",
+  );
+
 export const rangeSchema = z.object({
   firstRow: z.number().int().nonnegative(),
   firstCol: z.number().int().nonnegative(),

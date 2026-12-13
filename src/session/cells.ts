@@ -2,6 +2,7 @@ import { cellToA1, normalizeRange, parseCellRef, parseRangeRef } from "../a1.js"
 import {
   applyMutation,
   type CellMutation,
+  calculateOnce,
   errorName,
   FormulonError,
   findSheetIndex,
@@ -21,7 +22,13 @@ import {
   staleMark,
   type WorkbookOwner,
 } from "./shared.js";
-import { getSession, publicInfo, touch, type WorkbookSession } from "./state.js";
+import {
+  calculateSessionPending,
+  getSession,
+  publicInfo,
+  touch,
+  type WorkbookSession,
+} from "./state.js";
 
 type A1MutationBase = {
   sheet?: number | string;
@@ -82,39 +89,26 @@ export function applySessionMutations(
       throw statusError(StatusCode.InvalidArgument, message);
     }
   });
-  const applied = [];
-  let appliedCount = 0;
-  let attemptedCount = 0;
-  try {
+  // Even on a mid-batch failure, what landed is calculated and the session stays dirty.
+  const applied = calculateOnce(session.workbook, recalc, () => {
+    const landed = [];
     for (const [idx, mutation] of mutations.entries()) {
       const address = resolved[idx];
       const concrete = { ...mutation, ...address } as CellMutation;
-      attemptedCount += 1;
       // A mutating engine call may fail after changing part of the workbook;
       // mark dirty before entering it so a thrown error retains the
       // conservative state.
       touch(session, true);
       applyMutation(session.workbook, concrete);
-      appliedCount += 1;
-      applied.push({
+      landed.push({
         index: idx,
         a1: cellToA1(address.row, address.col),
         sheet: address.sheet,
         status: okStatus(),
       });
     }
-  } finally {
-    // Even on a mid-batch failure, recalc what landed and mark the session
-    // dirty so the partial write is not silently reported as unchanged.
-    if (attemptedCount > 0) {
-      touch(session, true);
-      if (recalc) {
-        if (appliedCount > 0) {
-          session.workbook.recalc();
-        }
-      }
-    }
-  }
+    return landed;
+  });
   // Surface formula cells that evaluated to an error, so a mistyped function
   // (#NAME?, #REF!, ...) is not reported as an all-green success.
   const errorCells = [];
@@ -150,13 +144,9 @@ export function readWorkbookCell(
   sheet: number | string | undefined,
   row: number,
   col: number,
-  recalc = false,
 ) {
   const sheetIndex = findSheetIndex(owner.workbook, sheet);
   assertInGrid(row, col);
-  if (recalc) {
-    owner.workbook.recalc();
-  }
   const value = valueToJson(
     owner.workbook.sheet(sheetIndex).getTypedValue(row, col),
   ) as PrimitiveCellValue;
@@ -255,9 +245,9 @@ export function getSessionCell(
   const sheetIndex = findSheetIndex(session.workbook, sheet);
   assertInGrid(row, col);
   if (recalc) {
-    touch(session, true);
+    calculateSessionPending(session);
   }
-  const cell = readWorkbookCell(session, sheetIndex, row, col, recalc);
+  const cell = readWorkbookCell(session, sheetIndex, row, col);
   touch(session, false);
   return {
     session: publicInfo(session),
@@ -301,8 +291,7 @@ export function getSessionRange(id: string, ref: string, options: RangeReadOptio
   assertInGrid(range.end.row, range.end.col);
   const sheetIndex = findSheetIndex(session.workbook, range.sheetName ?? options.sheet);
   if (options.recalc) {
-    touch(session, true);
-    session.workbook.recalc();
+    calculateSessionPending(session);
   }
 
   const cells = [];

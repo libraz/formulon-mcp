@@ -26,7 +26,7 @@ import {
   sheetName,
   taggedValue,
 } from "./shared.js";
-import { getSession, publicInfo, touch } from "./state.js";
+import { calculateSessionPending, getSession, publicInfo, touch } from "./state.js";
 
 const MAX_AUDIT_INVENTORY_CELLS = 1_000_000;
 
@@ -286,10 +286,7 @@ export function auditSessionFormulas(
   }
 
   if (options.recalc) {
-    // Recalculation changes cached formula values and may partially mutate
-    // native state before reporting a failure; record dirty before invoking it.
-    touch(session, true);
-    session.workbook.recalc();
+    calculateSessionPending(session);
   }
 
   const cells = refreshValues(session, target.sheet, stored, range, Boolean(options.recalc));

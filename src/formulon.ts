@@ -226,9 +226,16 @@ export function stepStatus(step: () => void): StatusJson {
   }
 }
 
+/** Whether the engine applied the edit and only the calculation after it failed. */
+export function editApplied(error: unknown): boolean {
+  return (
+    error instanceof FormulonError && (error.context ?? "").split(/\s+/).includes("edit=applied")
+  );
+}
+
 /**
  * The text of a tool error: a `FormulonError` leads with its status name, then the message,
- * the context and, for a formula syntax error, where the parse failed.
+ * the context, whether the edit was applied and, for a formula syntax error, where the parse failed.
  */
 export function errorText(error: unknown): string {
   if (!(error instanceof FormulonError)) {
@@ -237,6 +244,9 @@ export function errorText(error: unknown): string {
   const parts = [`${enumName(StatusCode, error.code) ?? error.code}: ${error.message}`];
   if (error.context) {
     parts.push(`(${error.context})`);
+  }
+  if (editApplied(error)) {
+    parts.push("The edit was applied; only the calculation after it failed.");
   }
   const parse = error.parseError;
   if (parse) {
@@ -340,6 +350,62 @@ export async function loadWorkbook(
     wb.setCalcMode(CalcMode.Manual);
   }
   return wb;
+}
+
+/**
+ * Whether formulas wait for an explicit recalc: the workbook is in manual calculation and holds
+ * dirty cells. Under automatic calculation a read calculates what it reads, and an explicit
+ * recalc would only advance an iterating circular reference.
+ */
+export function hasPendingCalculation(workbook: Workbook): boolean {
+  return workbook.getCalcMode() === CalcMode.Manual && workbook.hasDirtyCells();
+}
+
+/**
+ * Runs the edits of one tool call as one calculation, as Excel calculates one user action.
+ * Under automatic calculation an edit in a workbook that holds a circular reference calculates
+ * before it returns, so the edits run in manual mode and restoring the mode calculates once.
+ * Under manual calculation `recalc` calculates what the edits left pending.
+ * Call it only for at least one edit: restoring the mode advances an iterating cycle even when
+ * nothing changed. The edits must not read cell values, which manual mode leaves stale.
+ */
+export function calculateOnce<T>(workbook: Workbook, recalc: boolean, edit: () => T): T {
+  const mode = workbook.getCalcMode();
+  const automatic = mode !== CalcMode.Manual;
+  if (automatic) {
+    workbook.setCalcMode(CalcMode.Manual);
+  }
+  const settle = () => {
+    if (automatic) {
+      workbook.setCalcMode(mode);
+    } else if (recalc && hasPendingCalculation(workbook)) {
+      workbook.recalc();
+    }
+  };
+  let result: T;
+  try {
+    result = edit();
+  } catch (error) {
+    // Restore the mode even after a failed edit; the edit's own error is the one reported.
+    try {
+      settle();
+    } catch {}
+    throw error;
+  }
+  settle();
+  return result;
+}
+
+/**
+ * Brings a workbook loaded for a one-shot tool up to date: `full` evaluates every formula under
+ * the profile, `recalc` calculates what is pending, and neither leaves the file's cached values.
+ */
+export function calculateLoaded(workbook: Workbook, options: { recalc: boolean; full: boolean }) {
+  if (options.full) {
+    workbook.recalcFull();
+  } else if (options.recalc && hasPendingCalculation(workbook)) {
+    workbook.recalc();
+  }
 }
 
 /** Shape of an Excel profile id; the engine decides which ids exist. */
@@ -465,7 +531,21 @@ export function workbookSummary(wb: Workbook, includeCells: boolean, maxCells: n
     }
   }
 
-  return { sheets, definedNames, tables };
+  return { sheets, definedNames, tables, circularReferences: circularReferences(wb) };
+}
+
+/**
+ * Every cell (`Sheet!A1`) of an unresolved circular reference, sheet by sheet. A loaded workbook
+ * lists them before any recalc; under iterative calculation the engine lists none.
+ */
+export function circularReferences(wb: Workbook): string[] {
+  return wb
+    .listSheets()
+    .flatMap((handle) =>
+      handle
+        .listCircularReferences()
+        .map((cell) => `${handle.name}!${cellToA1(cell.row, cell.col)}`),
+    );
 }
 
 /** The A1 text of a rectangle (`A1` for one cell, `A1:C3` otherwise). */

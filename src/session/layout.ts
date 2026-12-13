@@ -1,4 +1,4 @@
-import { findSheetIndex, okStatus, type Workbook } from "../formulon.js";
+import { calculateOnce, findSheetIndex, okStatus, type Workbook } from "../formulon.js";
 import { preflightLayout } from "../layout/preflight.js";
 import type { LayoutOperation, PreparedLayoutOperation } from "../layout/types.js";
 import { writePrintSettings } from "../print.js";
@@ -49,75 +49,78 @@ export function applySessionLayout(
   const prepared = preflightLayout(session.workbook, sheetIndex, operations);
   const results: unknown[] = [];
 
-  for (const operation of prepared) {
-    if (operation.type === "column") {
-      touch(session, true);
-      session.workbook
-        .sheet(sheetIndex)
-        .setColumnWidth(operation.first, operation.last, operation.storedSize);
-      results.push({
-        type: operation.type,
-        first: operation.first,
-        last: operation.last,
-        storedUnits: "chars",
-        storedSize: operation.storedSize,
-        displayGeometry: displayGeometry(
-          columnCharsToPoints(session.workbook, sheetIndex, operation.storedSize),
-        ),
-      });
-      continue;
-    }
-    if (operation.type === "row") {
-      for (let row = operation.first; row <= operation.last; row += 1) {
+  // The batch is one action, calculated once.
+  calculateOnce(session.workbook, false, () => {
+    for (const operation of prepared) {
+      if (operation.type === "column") {
         touch(session, true);
-        session.workbook.sheet(sheetIndex).setRowHeight(row, row, operation.storedSize);
+        session.workbook
+          .sheet(sheetIndex)
+          .setColumnWidth(operation.first, operation.last, operation.storedSize);
+        results.push({
+          type: operation.type,
+          first: operation.first,
+          last: operation.last,
+          storedUnits: "chars",
+          storedSize: operation.storedSize,
+          displayGeometry: displayGeometry(
+            columnCharsToPoints(session.workbook, sheetIndex, operation.storedSize),
+          ),
+        });
+        continue;
       }
-      results.push({
-        type: operation.type,
-        first: operation.first,
-        last: operation.last,
-        storedUnits: "pt",
-        storedSize: operation.storedSize,
-        displayGeometry: displayGeometry(operation.storedSize),
-      });
-      continue;
-    }
-    if (operation.type === "merge") {
+      if (operation.type === "row") {
+        for (let row = operation.first; row <= operation.last; row += 1) {
+          touch(session, true);
+          session.workbook.sheet(sheetIndex).setRowHeight(row, row, operation.storedSize);
+        }
+        results.push({
+          type: operation.type,
+          first: operation.first,
+          last: operation.last,
+          storedUnits: "pt",
+          storedSize: operation.storedSize,
+          displayGeometry: displayGeometry(operation.storedSize),
+        });
+        continue;
+      }
+      if (operation.type === "merge") {
+        touch(session, true);
+        applyMerge(session.workbook, sheetIndex, operation);
+        results.push({
+          type: operation.type,
+          operation: operation.operation,
+          range: operation.resolved.ref,
+          status: okStatus(),
+        });
+        continue;
+      }
+      if (operation.type === "style") {
+        touch(session, true);
+        const applied = applyRangeStyle(
+          session.workbook,
+          sheetIndex,
+          operation.resolved.rect,
+          operation.style,
+          operation.base,
+        );
+        results.push({
+          type: operation.type,
+          range: operation.resolved.ref,
+          base: operation.base,
+          regions: applied.regions.map((region) => ({
+            range: rangeA1(region.firstRow, region.firstCol, region.lastRow, region.lastCol),
+            baseXfIndex: region.baseXfIndex,
+            xfIndex: region.xfIndex,
+          })),
+        });
+        continue;
+      }
       touch(session, true);
-      applyMerge(session.workbook, sheetIndex, operation);
-      results.push({
-        type: operation.type,
-        operation: operation.operation,
-        range: operation.resolved.ref,
-        status: okStatus(),
-      });
-      continue;
+      const applied = writePrintSettings(session.workbook, sheetIndex, operation.settings);
+      results.push({ type: operation.type, applied });
     }
-    if (operation.type === "style") {
-      touch(session, true);
-      const applied = applyRangeStyle(
-        session.workbook,
-        sheetIndex,
-        operation.resolved.rect,
-        operation.style,
-        operation.base,
-      );
-      results.push({
-        type: operation.type,
-        range: operation.resolved.ref,
-        base: operation.base,
-        regions: applied.regions.map((region) => ({
-          range: rangeA1(region.firstRow, region.firstCol, region.lastRow, region.lastCol),
-          baseXfIndex: region.baseXfIndex,
-          xfIndex: region.xfIndex,
-        })),
-      });
-      continue;
-    }
-    touch(session, true);
-    const applied = writePrintSettings(session.workbook, sheetIndex, operation.settings);
-    results.push({ type: operation.type, applied });
-  }
+  });
 
   return {
     session: publicInfo(session),

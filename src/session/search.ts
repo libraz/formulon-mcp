@@ -1,5 +1,5 @@
 import { cellToA1 } from "../a1.js";
-import { okStatus, StatusCode, statusError } from "../formulon.js";
+import { calculateOnce, okStatus, type Sheet, StatusCode, statusError } from "../formulon.js";
 import { cellDisplayText, searchSheets, sheetName, taggedValue, textValue } from "./shared.js";
 import { getSession, publicInfo, touch } from "./state.js";
 
@@ -143,39 +143,51 @@ export function findSessionCells(id: string, query: string, options: SearchOptio
   };
 }
 
-/** Replaces matching text cell values and/or formula text across an open workbook session. */
+/**
+ * Whether a cell holds content a replace may rewrite. A spilled value and the non-anchor cells of
+ * a legacy array formula are results of the anchor's formula, so only the anchor is rewritten.
+ */
+function holdsContent(handle: Sheet, row: number, col: number): boolean {
+  const spill = handle.getSpill(row, col);
+  if (spill !== null && (spill.anchor.row !== row || spill.anchor.col !== col)) {
+    return false;
+  }
+  const array = handle.getArrayFormula(row, col);
+  return array === null || (array.range.firstRow === row && array.range.firstCol === col);
+}
+
+/**
+ * Replaces matching text cell values and/or formula text across an open workbook session.
+ *
+ * Every match is found before anything is written, and the writes are one calculation, as
+ * Excel's Replace All is one action.
+ */
 export function replaceSessionCells(id: string, query: string, options: ReplaceOptions) {
   const session = getSession(id);
   if (query.length === 0) {
     throw statusError(StatusCode.InvalidArgument, "query must not be empty");
   }
   const matcher = makeMatcher(query, options);
-  const replacements: CellReplaceResult[] = [];
+  const planned: (CellSearchResult & { after: string })[] = [];
   let truncated = false;
 
   for (const sheet of searchSheets(session, options.sheet)) {
     const name = sheetName(session, sheet);
     const handle = session.workbook.sheet(sheet);
     for (const cell of handle.listCells()) {
-      const a1 = cellToA1(cell.row, cell.col);
-      const replaceOne = (target: "text" | "formula", text: string) => {
+      if (!holdsContent(handle, cell.row, cell.col)) {
+        continue;
+      }
+      const plan = (target: "text" | "formula", text: string) => {
         if (!matcher(text)) {
           return;
         }
-        if (replacements.length >= options.maxReplacements) {
+        if (planned.length >= options.maxReplacements) {
           truncated = true;
           return;
         }
-        const next = replaceText(text, query, options.replacement, options);
-        // The engine may commit a partial change before reporting a failure;
-        // retain dirty state from the moment a mutating call is attempted.
-        touch(session, true);
-        if (target === "formula") {
-          handle.setFormula(cell.row, cell.col, next);
-        } else {
-          handle.setText(cell.row, cell.col, next);
-        }
-        replacements.push({
+        const a1 = cellToA1(cell.row, cell.col);
+        planned.push({
           sheet,
           sheetName: name,
           row: cell.row,
@@ -184,20 +196,18 @@ export function replaceSessionCells(id: string, query: string, options: ReplaceO
           ref: `${name}!${a1}`,
           target,
           text,
-          before: text,
-          after: next,
-          status: okStatus(),
+          after: replaceText(text, query, options.replacement, options),
         });
       };
 
       if (cell.formula) {
         if (options.target === "formulas" || options.target === "both") {
-          replaceOne("formula", cell.formula);
+          plan("formula", cell.formula);
         }
       } else {
         const text = textValue(taggedValue(handle, cell));
         if ((options.target === "texts" || options.target === "both") && text !== undefined) {
-          replaceOne("text", text);
+          plan("text", text);
         }
       }
       if (truncated) {
@@ -209,10 +219,29 @@ export function replaceSessionCells(id: string, query: string, options: ReplaceO
     }
   }
 
-  if (replacements.length > 0 && options.recalc) {
-    session.workbook.recalc();
-  }
-  if (replacements.length === 0) {
+  const replacements: CellReplaceResult[] = [];
+  if (planned.length > 0) {
+    calculateOnce(session.workbook, options.recalc, () => {
+      for (const { after, ...match } of planned) {
+        const handle = session.workbook.sheet(match.sheet);
+        // The engine may commit a partial change before reporting a failure;
+        // retain dirty state from the moment a mutating call is attempted.
+        touch(session, true);
+        if (match.target === "text") {
+          handle.setText(match.row, match.col, after);
+        } else {
+          const array = handle.getArrayFormula(match.row, match.col);
+          if (array === null) {
+            handle.setFormula(match.row, match.col, after);
+          } else {
+            // A formula write to the anchor would replace the block with one cell.
+            handle.setArrayFormula({ range: array.range, formula: after });
+          }
+        }
+        replacements.push({ ...match, before: match.text, after, status: okStatus() });
+      }
+    });
+  } else {
     touch(session, false);
   }
   return {

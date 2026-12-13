@@ -13,7 +13,7 @@ import {
   recalcSession,
   replaceSessionCells,
 } from "../sessions.js";
-import { fail, ok, profileSchema, sheetRefSchema } from "./shared.js";
+import { editRecalcSchema, fail, ok, profileSchema, sheetRefSchema } from "./shared.js";
 
 const searchInputSchema = {
   sessionId: z.string(),
@@ -31,7 +31,7 @@ export function registerSessionTools(server: McpServer): void {
     {
       title: "Open workbook session",
       description:
-        "Create an in-memory workbook session from an existing .xlsx/.xlsb file or a new default workbook. Anything the reader could not decode is reported in the session's `loadLosses`.",
+        "Create an in-memory workbook session from an existing .xlsx/.xlsb file or a new default workbook. A loaded file keeps its cached formula results, as Excel does on open; formulas the file marks for calculation are calculated. Use formulon_recalc_session with `full` to re-evaluate every formula under the session's profile. Anything the reader could not decode is reported in the session's `loadLosses`.",
       inputSchema: {
         path: z
           .string()
@@ -44,7 +44,7 @@ export function registerSessionTools(server: McpServer): void {
         profile: profileSchema
           .optional()
           .describe(
-            "Excel profile the session evaluates with (number/date text, TEXT, collation, code page); defaults to FORMULON_MCP_PROFILE, else win-365-en_US. A new workbook is also created as Excel creates it in that locale: body font, Normal style and sheet names, margins.",
+            "Excel profile the session evaluates with (number/date text, TEXT, collation, code page); it governs what calculates after the open, not the cached results of a loaded file. Defaults to FORMULON_MCP_PROFILE, else win-365-en_US. A new workbook is also created as Excel creates it in that locale: body font, Normal style and sheet names, margins.",
           ),
       },
     },
@@ -91,7 +91,8 @@ export function registerSessionTools(server: McpServer): void {
     "formulon_inspect_session",
     {
       title: "Inspect session workbook",
-      description: "Inspect an open workbook session, optionally including sparse non-empty cells.",
+      description:
+        "Inspect an open workbook session, optionally including sparse non-empty cells. `circularReferences` lists every cell (Sheet!A1) of an unresolved circular reference, straight after a load too; it is empty while iterative calculation is on.",
       inputSchema: {
         sessionId: z.string(),
         includeCells: z.boolean().default(false),
@@ -112,14 +113,20 @@ export function registerSessionTools(server: McpServer): void {
     {
       title: "Recalculate session",
       description:
-        "Recalculate an open workbook session. `circularReferences` lists every cell (Sheet!A1) that sits in an unresolved circular reference, where Excel warns and names only one of them; a cell that only reads a cycle is not listed, and nothing is listed under iterative calculation.",
+        "Recalculate an open workbook session: calculate what is pending, as Excel's F9 does, or with `full` every formula. Each call advances an iterating circular reference once. Without iterative calculation the cells of a circular reference and the formulas that read them keep their previous values, or 0, as in Excel. `circularReferences` lists every cell (Sheet!A1) that sits in an unresolved circular reference, where Excel warns and names only one of them; a cell that only reads a cycle is not listed, and nothing is listed under iterative calculation.",
       inputSchema: {
         sessionId: z.string(),
+        full: z
+          .boolean()
+          .default(false)
+          .describe(
+            "Evaluate every formula under the session's profile, including results the file cached. Calls to host or add-in functions become #NAME?.",
+          ),
       },
     },
-    ({ sessionId }) => {
+    ({ sessionId, full }) => {
       try {
-        return ok(recalcSession(sessionId));
+        return ok(recalcSession(sessionId, full));
       } catch (error) {
         return fail(error);
       }
@@ -130,7 +137,8 @@ export function registerSessionTools(server: McpServer): void {
     "formulon_find_cells",
     {
       title: "Find cells",
-      description: "Search text cell values and/or formula text in an open workbook session.",
+      description:
+        "Search text cell values and/or formula text in an open workbook session. Find matches what a cell displays, spilled and array-formula results included.",
       inputSchema: {
         ...searchInputSchema,
         maxResults: z.number().int().positive().max(10_000).default(1_000),
@@ -159,13 +167,13 @@ export function registerSessionTools(server: McpServer): void {
     {
       title: "Replace cells",
       description:
-        "Replace matching text cell values and/or formula text in an open workbook session.",
+        "Replace matching text cell values and/or formula text in an open workbook session. Replace acts on what a cell holds: a spilled value or a cell of a legacy array formula other than its top-left is a formula result, not content, so only the anchor's formula is rewritten (an array formula keeps its block). Every match is found before anything is written, and the writes are one calculation.",
       inputSchema: {
         ...searchInputSchema,
         replacement: z.string(),
         maxResults: z.number().int().positive().max(10_000).default(1_000),
         maxReplacements: z.number().int().positive().max(10_000).optional(),
-        recalc: z.boolean().default(true),
+        recalc: editRecalcSchema,
       },
     },
     ({

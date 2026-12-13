@@ -148,6 +148,9 @@ const UNEXPOSED_MEMBERS = new Set([
   // Theme files are bytes; formulon_theme_operation reads and writes them.
   "applyTheme",
   "saveTheme",
+  // Host functions and their result listener are callbacks a tool call cannot carry.
+  "addHostFunction",
+  "setHostResultListener",
   // The engine module's image probe takes bytes and its log sink a callback.
   "getImageInfo",
   "setLogSink",

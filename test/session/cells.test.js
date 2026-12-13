@@ -210,12 +210,20 @@ test("cell and range reads mark recalculated cached values dirty", async () => {
           includeFormulas: true,
         }),
     ]) {
+      workbook.setCalcMode(0);
       applySessionMutations(
         "read-recalc",
         [{ type: "formula", a1: "A1", formula: "=SUM(1,2)" }],
         false,
       );
       await saveSession("read-recalc", path.join(dir, "book.xlsx"));
+      // Under automatic calculation a read is already current: nothing recalculates.
+      read();
+      assert.equal(getSession("read-recalc").dirty, false);
+
+      // Under manual calculation a pending formula is recalculated, which changes cached values.
+      workbook.setCalcMode(1);
+      workbook.sheet(0).setFormula(0, 0, "=SUM(1,2)");
       assert.equal(getSession("read-recalc").dirty, false);
       read();
       assert.equal(getSession("read-recalc").dirty, true);
@@ -234,6 +242,7 @@ test("cell and range reads mark recalculated cached values dirty", async () => {
       assert.equal(callbacks, 1);
       assert.equal(getSession("read-recalc").dirty, true);
       workbook.setIterativeProgress(null);
+      workbook.updateIterative({ enabled: false, maxIterations: 100, maxChange: 0.0001 });
     }
   } finally {
     workbook.setIterativeProgress(null);

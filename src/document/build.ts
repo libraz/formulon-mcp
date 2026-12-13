@@ -119,7 +119,6 @@ export function buildDocument(
     pageCount = wb.sheet(sheet).getPagination().pageCount;
   }
 
-  wb.recalc();
   return {
     start: ref(anchor.row, anchor.col),
     range,

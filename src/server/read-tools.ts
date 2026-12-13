@@ -1,7 +1,13 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { parseCellRef } from "../a1.js";
-import { loadWorkbook, StatusCode, statusError, type Workbook } from "../formulon.js";
+import {
+  calculateLoaded,
+  loadWorkbook,
+  StatusCode,
+  statusError,
+  type Workbook,
+} from "../formulon.js";
 import { readWorkbookCell } from "../session/cells.js";
 import {
   getSessionCell,
@@ -10,7 +16,7 @@ import {
   getSessionRange,
   saveSession,
 } from "../sessions.js";
-import { fail, ok, sheetRefSchema } from "./shared.js";
+import { fail, fullSchema, LOADED_RECALC, ok, readRecalcSchema, sheetRefSchema } from "./shared.js";
 
 export function registerReadTools(server: McpServer): void {
   server.registerTool(
@@ -40,11 +46,14 @@ export function registerReadTools(server: McpServer): void {
           .boolean()
           .default(true)
           .describe(
-            "Recalculate before reading. With `path` and false, formulas read the values the file cached, as Excel shows them when it opens the file in Manual calculation.",
+            `Calculate what is pending before reading. In a session only Manual calculation leaves anything pending. With \`path\`: ${LOADED_RECALC} With \`path\` and false, formulas read the values the file cached, as Excel shows them when it opens the file in Manual calculation.`,
           ),
+        full: fullSchema.describe(
+          "With `path` only: evaluate every formula under the default profile, including results the file cached. Calls to host or add-in functions become #NAME?, and an iterating circular reference advances once. A session re-evaluates through formulon_recalc_session.",
+        ),
       },
     },
-    async ({ sessionId, path, a1, sheet, row, col, recalc }) => {
+    async ({ sessionId, path, a1, sheet, row, col, recalc, full }) => {
       let workbook: Workbook | undefined;
       try {
         const hasSession = sessionId !== undefined;
@@ -58,6 +67,12 @@ export function registerReadTools(server: McpServer): void {
           );
         }
         if (sessionId !== undefined) {
+          if (full) {
+            throw statusError(
+              StatusCode.InvalidArgument,
+              "full applies to a path read; re-evaluate a session with formulon_recalc_session full",
+            );
+          }
           if (a1 !== undefined) {
             return ok(getSessionCellByA1(sessionId, a1, sheet, recalc));
           }
@@ -77,15 +92,10 @@ export function registerReadTools(server: McpServer): void {
         }
         if (a1 !== undefined) {
           const parsed = parseCellRef(a1);
-          workbook = await loadWorkbook(path, { cachedValues: !recalc });
+          workbook = await loadWorkbook(path, { cachedValues: !(recalc || full) });
+          calculateLoaded(workbook, { recalc, full });
           return ok(
-            readWorkbookCell(
-              { workbook },
-              parsed.sheetName ?? sheet,
-              parsed.row,
-              parsed.col,
-              recalc,
-            ),
+            readWorkbookCell({ workbook }, parsed.sheetName ?? sheet, parsed.row, parsed.col),
           );
         }
         if (row === undefined || col === undefined) {
@@ -94,8 +104,9 @@ export function registerReadTools(server: McpServer): void {
             "row and col are required when a1 is omitted",
           );
         }
-        workbook = await loadWorkbook(path, { cachedValues: !recalc });
-        return ok(readWorkbookCell({ workbook }, sheet, row, col, recalc));
+        workbook = await loadWorkbook(path, { cachedValues: !(recalc || full) });
+        calculateLoaded(workbook, { recalc, full });
+        return ok(readWorkbookCell({ workbook }, sheet, row, col));
       } catch (error) {
         return fail(error);
       } finally {
@@ -121,7 +132,7 @@ export function registerReadTools(server: McpServer): void {
           .boolean()
           .default(false)
           .describe("Include each cell's formula text (empty for constants)."),
-        recalc: z.boolean().default(false).describe("Recalculate before reading."),
+        recalc: readRecalcSchema,
       },
     },
     ({ sessionId, range, sheet, maxCells, includeFormulas, recalc }) => {

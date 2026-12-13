@@ -878,8 +878,10 @@ test("MCP stdio supports one-shot path tools", async () => {
         return inspected.sheets[0].cells.find((cell) => cell.col === 2).value.value;
       };
       assert.equal(await ascAfter({}), "AB");
-      assert.equal(await ascAfter({ recalc: true }), "ＡＢ");
-      assert.equal(await ascAfter({ recalc: true, profile: "win-365-ja_JP" }), "AB");
+      // Nothing in the file is pending, so recalc keeps the cached fold; full re-evaluates.
+      assert.equal(await ascAfter({ recalc: true }), "AB");
+      assert.equal(await ascAfter({ full: true }), "ＡＢ");
+      assert.equal(await ascAfter({ full: true, profile: "win-365-ja_JP" }), "AB");
 
       const inspected = textPayload(
         await client.callTool({
@@ -1110,6 +1112,10 @@ async function runMcpProfileCase(client, file, [tool, requestedKey, envKey, sour
         );
         await call(sheet, "setFormula", [0, 0, ASC_FORMULA]);
         await call(undefined, "recalc", []);
+      } else {
+        // A loaded file keeps its cached result until a full recalc.
+        assert.equal(await call(sheet, "getValue", [0, 0]), "ＡＢ");
+        textPayload(await callTool(client, "formulon_recalc_session", { sessionId, full: true }));
       }
       assert.equal(await call(sheet, "getValue", [0, 0]), folds ? "AB" : "ＡＢ");
     } finally {
@@ -1119,10 +1125,11 @@ async function runMcpProfileCase(client, file, [tool, requestedKey, envKey, sour
   }
 
   if (tool === "inspect") {
+    // `full` evaluates the loaded formula under the resolved profile.
     const inspected = await callTool(client, "formulon_inspect_workbook", {
       path: file,
       includeCells: true,
-      recalc: true,
+      full: true,
       ...profile,
     });
     if (!expected.known) {

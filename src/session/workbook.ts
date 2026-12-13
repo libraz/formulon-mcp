@@ -1,5 +1,6 @@
 import { parseCellRef } from "../a1.js";
 import {
+  circularReferences,
   findSheetIndex,
   formulonModule,
   GeometryMode,
@@ -32,17 +33,20 @@ import {
 } from "./shared.js";
 import { getSession, publicInfo, touch } from "./state.js";
 
-/** Recalculates a session workbook. */
-export function recalcSession(id: string) {
+/** Recalculates a session workbook: what is pending, or with `full` every formula. */
+export function recalcSession(id: string, full = false) {
   const session = getSession(id);
   touch(session, true);
-  session.workbook.recalc();
-  const circularReferences = session.workbook
-    .listSheets()
-    .flatMap((handle) =>
-      handle.listCircularReferences().map((cell) => `${handle.name}!${refA1(cell.row, cell.col)}`),
-    );
-  return { session: publicInfo(session), status: okStatus(), circularReferences };
+  if (full) {
+    session.workbook.recalcFull();
+  } else {
+    session.workbook.recalc();
+  }
+  return {
+    session: publicInfo(session),
+    status: okStatus(),
+    circularReferences: circularReferences(session.workbook),
+  };
 }
 
 /** Applies a sheet add/remove/rename/move operation. */

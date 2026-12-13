@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { cellToA1, normalizeRange, parseCellRef, parseSelectionRef } from "../a1.js";
 import { buildDocument, type DocumentSpec } from "../document.js";
 import {
+  calculateOnce,
   findSheetIndex,
   resolveUserPath,
   resultToJson,
@@ -35,11 +36,8 @@ export function buildSessionDocument(
   const sheetIndex = findSheetIndex(session.workbook, anchor.sheetName ?? sheet);
   assertInGrid(anchor.row, anchor.col);
   touch(session, true);
-  const document = buildDocument(
-    session.workbook,
-    sheetIndex,
-    { row: anchor.row, col: anchor.col },
-    spec,
+  const document = calculateOnce(session.workbook, true, () =>
+    buildDocument(session.workbook, sheetIndex, { row: anchor.row, col: anchor.col }, spec),
   );
   touch(session, true);
   return {
