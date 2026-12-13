@@ -258,6 +258,7 @@ export function styleFor(
     horizontal: xf.horizontal ?? HorizontalAlign.General,
     vertical: xf.vertical ?? VerticalAlign.Bottom,
     wrapText: xf.wrapText === true,
+    shrinkToFit: xf.shrinkToFit === true,
     indent: xf.indent ?? 0,
     borders: {
       left: side(border.left, effective.borders.left),

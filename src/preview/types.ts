@@ -24,6 +24,7 @@ export type PreviewStyle = {
   horizontal: number;
   vertical: number;
   wrapText: boolean;
+  shrinkToFit: boolean;
   indent: number;
   borders: {
     left: PreviewBorder;
@@ -43,6 +44,10 @@ export type PreviewCell = {
   text: string;
   formula: string;
   numeric: boolean;
+  /** A text value: only text overflows into empty neighbours. */
+  textual: boolean;
+  /** No value at all; an empty string or a formula's `""` is a value. */
+  blank: boolean;
   style: PreviewStyle;
   merge?: { firstRow: number; firstCol: number; lastRow: number; lastCol: number };
 };

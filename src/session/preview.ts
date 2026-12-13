@@ -32,7 +32,7 @@ import type {
 } from "../preview/types.js";
 import { resolveColumnMetrics } from "./geometry.js";
 import { assertInGrid } from "./shared.js";
-import { getSession, touch } from "./state.js";
+import { calculateSessionPending, getSession, touch } from "./state.js";
 
 const MAX_PREVIEW_CELLS = 10_000;
 const MAX_PREVIEW_DIMENSION = 4_096;
@@ -181,8 +181,7 @@ export function previewSessionRange(id: string, options: PreviewOptions = {}): P
   const formulas = formulaMap(workbook, sheet, chosen.rect);
   const pagination = workbook.sheet(sheet).getPagination();
   if (options.recalc) {
-    touch(session, true);
-    workbook.recalc();
+    calculateSessionPending(session);
   }
 
   const rowOffsets = [0];
@@ -227,6 +226,8 @@ export function previewSessionRange(id: string, options: PreviewOptions = {}): P
         text,
         formula,
         numeric: value.kind === ValueKind.Number,
+        textual: value.kind === ValueKind.Text,
+        blank: value.kind === ValueKind.Blank,
         style,
         merge: mergeByCell.get(`${row},${col}`),
       });

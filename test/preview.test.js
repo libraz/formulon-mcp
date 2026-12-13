@@ -393,3 +393,147 @@ test("pictures render as embedded images and other objects as placeholders", asy
     closeSession("preview-picture");
   }
 });
+
+/** Clip rectangle (x, width) applied to the text drawn with the given content. */
+function textClip(svg, content) {
+  const text = svg.match(new RegExp(`clip-path="url\\(#(clip-\\d+)\\)"><tspan[^>]*>${content}`));
+  assert.ok(text, `no text drawn for ${content}`);
+  const clip = svg.match(
+    new RegExp(`<clipPath id="${text[1]}"><rect x="([\\d.]+)" y="[\\d.]+" width="([\\d.]+)"`),
+  );
+  assert.ok(clip);
+  return { x: Number(clip[1]), width: Number(clip[2]) };
+}
+
+/** Previews A1:E2 where row 2 holds a number whose clip width is one column. */
+async function overflowClip(id, content, setup) {
+  await openSession(undefined, id);
+  try {
+    setSessionRange(id, "A2", [[1]], undefined, false);
+    setup();
+    const { svg } = previewSessionRange(id, { range: "A1:E2" });
+    return { clip: textClip(svg, content), column: textClip(svg, "1<") };
+  } finally {
+    closeSession(id);
+  }
+}
+
+const near = (actual, expected) =>
+  assert.ok(Math.abs(actual - expected) < 0.01, `${actual} != ${expected}`);
+
+test("text overflows into empty cells to its right", async () => {
+  const id = "preview-overflow-right";
+  const { clip, column } = await overflowClip(id, "overflowing", () =>
+    setSessionRange(id, "A1", [["overflowing"]], undefined, false),
+  );
+  near(clip.x, 0);
+  near(clip.width, column.width * 5);
+});
+
+test("text overflow stops at a cell holding a value", async () => {
+  const id = "preview-overflow-value";
+  const { clip, column } = await overflowClip(id, "overflowing", () =>
+    setSessionRange(id, "A1", [["overflowing", null, "x"]], undefined, false),
+  );
+  near(clip.width, column.width * 2);
+});
+
+test("right-aligned text overflows leftwards", async () => {
+  const id = "preview-overflow-left";
+  const { clip, column } = await overflowClip(id, "overflowing", () => {
+    setSessionRange(id, "D1", [["overflowing"]], undefined, false);
+    styleSessionRange(id, "D1", { align: { horizontal: "right" } }, undefined, "existing");
+  });
+  near(clip.x, 0);
+  near(clip.width, column.width * 4);
+});
+
+test("centred text overflows to both sides", async () => {
+  const id = "preview-overflow-center";
+  const { clip, column } = await overflowClip(id, "overflowing", () => {
+    setSessionRange(id, "C1", [["overflowing"]], undefined, false);
+    styleSessionRange(id, "C1", { align: { horizontal: "center" } }, undefined, "existing");
+  });
+  near(clip.x, 0);
+  near(clip.width, column.width * 5);
+});
+
+test("wrapped text does not overflow", async () => {
+  const id = "preview-overflow-wrap";
+  const { clip, column } = await overflowClip(id, "overf", () => {
+    setSessionRange(id, "A1", [["overflowing"]], undefined, false);
+    styleSessionRange(id, "A1", { align: { wrapText: true } }, undefined, "existing");
+  });
+  near(clip.width, column.width);
+});
+
+test("merged text does not overflow beyond its merge", async () => {
+  const id = "preview-overflow-merged";
+  const { clip, column } = await overflowClip(id, "overflowing", () => {
+    setSessionRange(id, "A1", [["overflowing"]], undefined, false);
+    callWorkbookMethod(id, { kind: "Sheet", sheet: 0 }, "addMerge", [
+      { firstRow: 0, firstCol: 0, lastRow: 0, lastCol: 1 },
+    ]);
+  });
+  near(clip.width, column.width * 2);
+});
+
+test("a number keeps its own cell as the clip", async () => {
+  const id = "preview-overflow-number";
+  const { clip, column } = await overflowClip(id, "123456789", () =>
+    setSessionRange(id, "A1", [[123456789]], undefined, false),
+  );
+  near(clip.width, column.width);
+});
+
+test("text overflow stops at the edge of the previewed range", async () => {
+  const id = "preview-overflow-edge";
+  await openSession(undefined, id);
+  try {
+    setSessionRange(id, "A1", [["overflowing"]], undefined, false);
+    setSessionRange(id, "A2", [[1]], undefined, false);
+    const { svg } = previewSessionRange(id, { range: "A1:C2" });
+    near(textClip(svg, "overflowing").width, textClip(svg, "1<").width * 3);
+  } finally {
+    closeSession(id);
+  }
+});
+
+test("a formula returning an empty string stops text overflow", async () => {
+  const id = "preview-overflow-formula";
+  const { clip, column } = await overflowClip(id, "overflowing", () =>
+    setSessionRange(id, "A1", [["overflowing", null, { f: '=""' }]], undefined, false),
+  );
+  near(clip.width, column.width * 2);
+});
+
+test("a format-only neighbour does not stop text overflow", async () => {
+  const id = "preview-overflow-format";
+  const { clip, column } = await overflowClip(id, "overflowing", () => {
+    setSessionRange(id, "A1", [["overflowing"]], undefined, false);
+    styleSessionRange(
+      id,
+      "B1:C1",
+      { fill: { color: "#DCE6F1" }, border: { all: "thin" } },
+      undefined,
+      "existing",
+    );
+  });
+  near(clip.width, column.width * 5);
+});
+
+test("a boolean does not overflow", async () => {
+  const id = "preview-overflow-boolean";
+  const { clip, column } = await overflowClip(id, "TRUE", () =>
+    setSessionRange(id, "A1", [[true]], undefined, false),
+  );
+  near(clip.width, column.width);
+});
+
+test("text overflow stops at a cell holding an empty string", async () => {
+  const id = "preview-overflow-empty-string";
+  const { clip, column } = await overflowClip(id, "overflowing", () =>
+    setSessionRange(id, "A1", [["overflowing", null, ""]], undefined, false),
+  );
+  near(clip.width, column.width * 2);
+});

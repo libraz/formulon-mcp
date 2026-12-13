@@ -1,3 +1,4 @@
+import { HorizontalAlign } from "@libraz/formulon";
 import { Resvg } from "@resvg/resvg-js";
 import { pointsToPixels } from "./geometry.js";
 import type { PreviewCell, PreviewModel, PreviewObject, PreviewStyle } from "./types.js";
@@ -76,6 +77,55 @@ function mergeRect(cell: PreviewCell, model: PreviewModel) {
     y: rowPos[firstRow] ?? cell.y,
     width: colPos[lastCol + 1] - (colPos[firstCol] ?? 0),
     height: rowPos[lastRow + 1] - (rowPos[firstRow] ?? 0),
+  };
+}
+
+/** Which sides a cell's text may spill toward; undefined when it must stay in its cell. */
+function overflowSides(cell: PreviewCell): { left: boolean; right: boolean } | undefined {
+  const style = cell.style;
+  if (!(cell.textual && cell.text) || cell.merge || style.wrapText || style.shrinkToFit) {
+    return undefined;
+  }
+  switch (style.horizontal) {
+    case HorizontalAlign.General:
+    case HorizontalAlign.Left:
+      return { left: false, right: true };
+    case HorizontalAlign.Right:
+      return { left: true, right: false };
+    case HorizontalAlign.Center:
+      return { left: true, right: true };
+    default:
+      return undefined;
+  }
+}
+
+/** The cell rectangle widened over consecutive empty neighbours its text may overflow into. */
+function clipRect(cell: PreviewCell, model: PreviewModel) {
+  const rect = mergeRect(cell, model);
+  const sides = overflowSides(cell);
+  if (!sides) {
+    return rect;
+  }
+  const columnCount = model.columns.length;
+  const rowStart = (cell.row - model.firstRow) * columnCount;
+  const isEmpty = (column: number): boolean => {
+    const neighbour = model.cells[rowStart + column];
+    return neighbour.blank && !neighbour.formula && !neighbour.merge;
+  };
+  let first = cell.col - model.firstCol;
+  let last = first;
+  while (sides.left && first > 0 && isEmpty(first - 1)) {
+    first -= 1;
+  }
+  while (sides.right && last < columnCount - 1 && isEmpty(last + 1)) {
+    last += 1;
+  }
+  const colPos = positions(model.columns);
+  return {
+    x: colPos[first],
+    y: rect.y,
+    width: colPos[last + 1] - colPos[first],
+    height: rect.height,
   };
 }
 
@@ -271,7 +321,7 @@ export function renderPreviewSvg(model: PreviewModel): string {
   ];
   model.cells.forEach((cell, index) => {
     if (!isCoveredCell(cell)) {
-      const rect = mergeRect(cell, model);
+      const rect = clipRect(cell, model);
       output.push(
         `<clipPath id="clip-${index}"><rect x="${n(px(rect.x))}" y="${n(px(rect.y))}" width="${n(px(rect.width))}" height="${n(px(rect.height))}" /></clipPath>`,
       );
