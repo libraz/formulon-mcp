@@ -233,7 +233,7 @@ __metadata:
   resolution: "@libraz/formulon-mcp@workspace:."
   dependencies:
     "@biomejs/biome": "npm:^2.6.7"
-    "@libraz/formulon": "npm:0.19.0"
+    "@libraz/formulon": "npm:0.20.0"
     "@modelcontextprotocol/sdk": "npm:^1.32.2"
     "@resvg/resvg-js": "npm:^2.6.2"
     "@types/node": "npm:^26.6.6"
@@ -247,10 +247,10 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@libraz/formulon@npm:0.19.0":
-  version: 0.19.0
-  resolution: "@libraz/formulon@npm:0.19.0"
-  checksum: 10c0/7c1573bf41b86b0ff5233ab281f11ff30212889039bbb1933595fb1b8069b3417591dce6618d88ccb2b9028fced76ddcb2c917180c78561da1667c6fb3bcac51
+"@libraz/formulon@npm:0.20.0":
+  version: 0.20.0
+  resolution: "@libraz/formulon@npm:0.20.0"
+  checksum: 10c0/49256ba244740f698e045cd447008095cbbab21e92e0f001c9c9ea4696bb35390a11f8246a6540be0f208382b5586a415b051c96c222b7b278b97fc8420b3d9c
   languageName: node
   linkType: hard
 
