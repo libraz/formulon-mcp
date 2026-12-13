@@ -16,7 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [upgrade guide](https://github.com/libraz/formulon/blob/main/docs/releases/upgrading-0.20.md).
   Without iterative calculation, the cells of a circular reference and the
   formulas that read them keep their previous values, or 0, where they read
-  `#REF!`.
+  `#REF!`. Find them through `circularReferences` (see Added) rather than by
+  looking for `#REF!`.
 - A session opened from a file keeps the file's cached formula results, as
   Excel does on open. The `profile` given at open governs what calculates
   afterwards. Files saved by Formulon 0.19 or earlier were reloaded with every
@@ -30,7 +31,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   formula under the profile.
 - A sheet that declares no default row height lays out at the profile's
   Normal-font height, 15 pt for Calibri 11 on Windows profiles, where it used
-  102/7 pt. Previews, image anchors and display geometry follow.
+  102/7 pt. Previews, image anchors and display geometry follow. Set the row
+  heights explicitly with `formulon_apply_layout` where a layout depends on the
+  old height.
 
 ### Added
 
@@ -68,8 +71,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `formulon_preview_range` lets text overflow into empty neighbouring cells as
   Excel does. Overflow follows the horizontal alignment and stops at a cell
   that holds a value or formula, at a merge, and at the edge of the previewed
-  range. Wrapped, shrink-to-fit, merged, fill and justify cells, numbers and
-  booleans stay inside their cells.
+  range. Wrapped, shrink-to-fit, merged, fill and justify cells, numbers,
+  booleans and errors stay inside their cells.
 - `formulon_preview_range` centres a boolean or error value under General
   alignment, as Excel does; it drew them left-aligned.
 - A merge, comment, hyperlink, validation or conditional-format edit that the
