@@ -4,6 +4,7 @@ import {
   applySessionMutations,
   closeSession,
   findSessionCells,
+  getSession,
   getSessionCellByA1,
   openSession,
   replaceSessionCells,
@@ -102,5 +103,40 @@ test("find_cells matches numeric cell values, not only text", async () => {
     assert.equal(found.results[0].text, "1500");
   } finally {
     closeSession("findnum");
+  }
+});
+
+const findOptions = (target) => ({
+  target,
+  matchCase: false,
+  wholeCell: true,
+  regex: false,
+  maxResults: 100,
+});
+
+test("find matches a spill or legacy array formula once at its anchor and its results by value", async () => {
+  const id = "search-array-results";
+  await openSession(undefined, id);
+  try {
+    getSession(id).workbook.sheet(0).setArrayFormula({ range: "C1:C2", formula: "=ROW(C1:C2)*10" });
+    applySessionMutations(id, [{ type: "formula", a1: "A1", formula: "=SEQUENCE(2)" }], true);
+    const found = (query, target) =>
+      findSessionCells(id, query, findOptions(target)).results.map((result) => [
+        result.a1,
+        result.target,
+      ]);
+
+    assert.deepEqual(found("20", "texts"), [["C2", "text"]]);
+    assert.deepEqual(found("20", "formulas"), []);
+    assert.deepEqual(found("20", "both"), [["C2", "text"]]);
+    assert.deepEqual(found("=ROW(C1:C2)*10", "formulas"), [["C1", "formula"]]);
+    assert.deepEqual(found("=ROW(C1:C2)*10", "both"), [["C1", "formula"]]);
+    assert.deepEqual(found("=ROW(C1:C2)*10", "texts"), []);
+
+    assert.deepEqual(found("2", "texts"), [["A2", "text"]]);
+    assert.deepEqual(found("=SEQUENCE(2)", "formulas"), [["A1", "formula"]]);
+    assert.deepEqual(found("=SEQUENCE(2)", "both"), [["A1", "formula"]]);
+  } finally {
+    closeSession(id);
   }
 });

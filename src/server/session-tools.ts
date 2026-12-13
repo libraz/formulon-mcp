@@ -138,7 +138,7 @@ export function registerSessionTools(server: McpServer): void {
     {
       title: "Find cells",
       description:
-        "Search text cell values and/or formula text in an open workbook session. Find matches what a cell displays, spilled and array-formula results included.",
+        "Search cell values, as unformatted text, and/or formula text in an open workbook session. A formula matches once, at the cell that holds it; a spilled cell and a cell of a legacy array formula other than its top-left hold formula results and match by value.",
       inputSchema: {
         ...searchInputSchema,
         maxResults: z.number().int().positive().max(10_000).default(1_000),

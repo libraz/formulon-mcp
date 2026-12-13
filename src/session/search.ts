@@ -79,7 +79,11 @@ function replaceText(
   const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   return text.replace(new RegExp(escaped, options.matchCase ? "g" : "gi"), replacement);
 }
-/** Searches text cells and/or formula text across an open workbook session. */
+/**
+ * Searches cell values, as unformatted text, and/or formula text across an open workbook session.
+ * A formula is matched once, at the cell that holds it; spilled and array-formula results match
+ * by value.
+ */
 export function findSessionCells(id: string, query: string, options: SearchOptions) {
   const session = getSession(id);
   if (query.length === 0) {
@@ -114,7 +118,7 @@ export function findSessionCells(id: string, query: string, options: SearchOptio
         });
       };
 
-      if (cell.formula) {
+      if (cell.formula && holdsContent(handle, cell.row, cell.col)) {
         if (options.target === "formulas" || options.target === "both") {
           addResult("formula", cell.formula);
         }
@@ -145,8 +149,8 @@ export function findSessionCells(id: string, query: string, options: SearchOptio
 }
 
 /**
- * Whether a cell holds content a replace may rewrite. A spilled value and the non-anchor cells of
- * a legacy array formula are results of the anchor's formula, so only the anchor is rewritten.
+ * Whether a cell holds content rather than a formula result. A spilled value and the non-anchor
+ * cells of a legacy array formula are results of the anchor's formula, which only the anchor holds.
  */
 function holdsContent(handle: Sheet, row: number, col: number): boolean {
   const spill = handle.getSpill(row, col);
