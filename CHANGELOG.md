@@ -70,9 +70,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that holds a value or formula, at a merge, and at the edge of the previewed
   range. Wrapped, shrink-to-fit, merged, fill and justify cells, numbers and
   booleans stay inside their cells.
-- Merge, comment, hyperlink, validation and conditional-format edits mark the
-  session dirty before calling the engine, so an edit that fails after it was
-  applied still shows as an unsaved change.
+- A merge, comment, hyperlink, validation or conditional-format edit that the
+  engine applied before its calculation failed marks the session dirty, so it
+  shows as an unsaved change. A refused edit leaves the session clean.
 
 ## [0.12.0] - 2026-11-23
 
