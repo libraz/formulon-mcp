@@ -1,4 +1,4 @@
-import { HorizontalAlign } from "@libraz/formulon";
+import { HorizontalAlign, ValueKind } from "@libraz/formulon";
 import { Resvg } from "@resvg/resvg-js";
 import { pointsToPixels } from "./geometry.js";
 import type { PreviewCell, PreviewModel, PreviewObject, PreviewStyle } from "./types.js";
@@ -80,14 +80,35 @@ function mergeRect(cell: PreviewCell, model: PreviewModel) {
   };
 }
 
+/** The alignment a cell draws with: General puts numbers right, booleans and errors centre, the rest left. */
+function resolvedHorizontal(cell: PreviewCell): number {
+  if (cell.style.horizontal !== HorizontalAlign.General) {
+    return cell.style.horizontal;
+  }
+  switch (cell.kind) {
+    case ValueKind.Number:
+      return HorizontalAlign.Right;
+    case ValueKind.Bool:
+    case ValueKind.Error:
+      return HorizontalAlign.Center;
+    default:
+      return HorizontalAlign.Left;
+  }
+}
+
 /** Which sides a cell's text may spill toward; undefined when it must stay in its cell. */
 function overflowSides(cell: PreviewCell): { left: boolean; right: boolean } | undefined {
   const style = cell.style;
-  if (!(cell.textual && cell.text) || cell.merge || style.wrapText || style.shrinkToFit) {
+  if (
+    cell.kind !== ValueKind.Text ||
+    !cell.text ||
+    cell.merge ||
+    style.wrapText ||
+    style.shrinkToFit
+  ) {
     return undefined;
   }
-  switch (style.horizontal) {
-    case HorizontalAlign.General:
+  switch (resolvedHorizontal(cell)) {
     case HorizontalAlign.Left:
       return { left: false, right: true };
     case HorizontalAlign.Right:
@@ -110,7 +131,7 @@ function clipRect(cell: PreviewCell, model: PreviewModel) {
   const rowStart = (cell.row - model.firstRow) * columnCount;
   const isEmpty = (column: number): boolean => {
     const neighbour = model.cells[rowStart + column];
-    return neighbour.blank && !neighbour.formula && !neighbour.merge;
+    return neighbour.kind === ValueKind.Blank && !neighbour.formula && !neighbour.merge;
   };
   let first = cell.col - model.firstCol;
   let last = first;
@@ -228,12 +249,17 @@ function drawText(
       : style.vertical === 2
         ? px(rect.height) - textHeight - padding
         : padding;
-  const horizontal = style.horizontal === 0 ? (cell.numeric ? 3 : 1) : style.horizontal;
-  const anchor = horizontal === 2 ? "middle" : horizontal === 3 ? "end" : "start";
+  const horizontal = resolvedHorizontal(cell);
+  const anchor =
+    horizontal === HorizontalAlign.Center
+      ? "middle"
+      : horizontal === HorizontalAlign.Right
+        ? "end"
+        : "start";
   const x =
-    horizontal === 2
+    horizontal === HorizontalAlign.Center
       ? px(rect.x + rect.width / 2)
-      : horizontal === 3
+      : horizontal === HorizontalAlign.Right
         ? px(rect.x + rect.width) - padding
         : px(rect.x) + padding;
   const textStyle = [

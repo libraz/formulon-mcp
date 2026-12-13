@@ -537,3 +537,47 @@ test("text overflow stops at a cell holding an empty string", async () => {
   );
   near(clip.width, column.width * 2);
 });
+
+/** The text-anchor of the text drawn with the given content. */
+function textAnchor(svg, content) {
+  const text = svg.match(new RegExp(`text-anchor="(\\w+)"[^>]*><tspan[^>]*>${content}<`));
+  assert.ok(text, `no text drawn for ${content}`);
+  return text[1];
+}
+
+test("General alignment places text left, numbers right, booleans and errors centre", async () => {
+  const id = "preview-general-align";
+  await openSession(undefined, id);
+  try {
+    setSessionRange(id, "A1", [["label", 42, true, { f: "=1/0" }]], undefined, false);
+    const { svg } = previewSessionRange(id, { range: "A1:D1" });
+    assert.equal(textAnchor(svg, "label"), "start");
+    assert.equal(textAnchor(svg, "42"), "end");
+    assert.equal(textAnchor(svg, "TRUE"), "middle");
+    assert.equal(textAnchor(svg, "#DIV/0!"), "middle");
+  } finally {
+    closeSession(id);
+  }
+});
+
+test("an explicit alignment overrides General for a boolean", async () => {
+  const id = "preview-boolean-left";
+  await openSession(undefined, id);
+  try {
+    setSessionRange(id, "A1", [[false]], undefined, false);
+    styleSessionRange(id, "A1", { align: { horizontal: "left" } }, undefined, "existing");
+    const { svg } = previewSessionRange(id, { range: "A1:B1" });
+    assert.equal(textAnchor(svg, "FALSE"), "start");
+  } finally {
+    closeSession(id);
+  }
+});
+
+test("an error does not overflow", async () => {
+  const id = "preview-overflow-error";
+  const { clip, column } = await overflowClip(id, "#DIV/0!", () =>
+    setSessionRange(id, "B1", [[{ f: "=1/0" }]], undefined, false),
+  );
+  near(clip.x, column.width);
+  near(clip.width, column.width);
+});

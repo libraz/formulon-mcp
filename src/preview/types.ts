@@ -1,3 +1,5 @@
+import type { ValueKind } from "@libraz/formulon";
+
 export type PreviewOptions = {
   sheet?: number | string;
   range?: string;
@@ -43,11 +45,8 @@ export type PreviewCell = {
   height: number;
   text: string;
   formula: string;
-  numeric: boolean;
-  /** A text value: only text overflows into empty neighbours. */
-  textual: boolean;
-  /** No value at all; an empty string or a formula's `""` is a value. */
-  blank: boolean;
+  /** The value's kind; `Blank` is no value at all, while an empty string or a formula's `""` is text. */
+  kind: ValueKind;
   style: PreviewStyle;
   merge?: { firstRow: number; firstCol: number; lastRow: number; lastCol: number };
 };

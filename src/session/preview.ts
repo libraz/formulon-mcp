@@ -225,9 +225,7 @@ export function previewSessionRange(id: string, options: PreviewOptions = {}): P
         height: size.rows[row - chosen.rect.firstRow],
         text,
         formula,
-        numeric: value.kind === ValueKind.Number,
-        textual: value.kind === ValueKind.Text,
-        blank: value.kind === ValueKind.Blank,
+        kind: value.kind,
         style,
         merge: mergeByCell.get(`${row},${col}`),
       });
