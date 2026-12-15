@@ -7,6 +7,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-15
+
+### BREAKING
+
+- The server runs on `@libraz/formulon` 0.21; see the engine's
+  [upgrade guide](https://github.com/libraz/formulon/blob/main/docs/releases/upgrading-0.21.md).
+  A shape inserted with `formulon_shape_operation` is the shape Excel's Insert
+  command makes: it carries Excel's shape style, so a shape inserted without
+  `fill` or `line` draws the theme's accent fill and outline where it drew
+  nothing, and a text box draws a white fill and a grey outline. Pass
+  `fill: "none"` or `line: "none"` to draw no paint.
+- An inserted shape without a `name` takes the word Excel uses in the workbook
+  locale and the object id less one, for example `Rectangle 1`, `TextBox 2` or
+  `Straight Arrow Connector 3`, where it was `Shape <id>`. Find a shape by the
+  `objectId` an insert returns, or pass `name`.
+- Setting a default row height through `formulon_workbook_call`
+  (`updateFormatDefaults` with `defaultRowHeightPt`) also sets `customHeight`,
+  as Excel stores it.
+- On `mac-*` profiles, a loaded sheet that states a default row height
+  without `customHeight` lays out at the Normal font's row height, as Excel
+  for Mac draws it. Row heights, previews, image anchors and display geometry
+  follow; print layout and saved files keep the stated height. More Normal
+  fonts are measured on Mac profiles (further sizes of Arial, Courier New and
+  MS PGothic, and Microsoft JhengHei), so their row heights and column widths
+  are Excel's where they were Calibri 11's.
+
+### Added
+
+- `formulon_shape_operation` reads, inserts and updates the text frame:
+  `textAnchor`, `textAlign`, `textInsetLeft`, `textInsetTop`,
+  `textInsetRight`, `textInsetBottom`, `fontSize` and `fontColor`.
+- Every shape `formulon_shape_operation` returns carries `effective`: the
+  fill, outline, outline width, font colour, font size and font scheme it is
+  drawn with once its style resolves against the theme.
+- An update clears a key with `null`: `fill`, `line` and `lineWidth` go back
+  to the shape style's paint, a text-frame key to Excel's default. `"none"`
+  still states an explicit absence of paint.
+- `getFormatDefaults` through `formulon_workbook_call` reports
+  `effectiveVisibleRowHeightPt`, the height a row without its own height
+  takes when it is shown.
+
 ## [0.13.0] - 2026-12-13
 
 ### BREAKING
@@ -199,5 +240,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   recomputed. An unknown profile is reported as `unknown excel profile` for a
   file as for a new workbook.
 
-[Unreleased]: https://github.com/libraz/formulon-mcp/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/libraz/formulon-mcp/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/libraz/formulon-mcp/compare/v0.13.0...v0.14.0
+[0.13.0]: https://github.com/libraz/formulon-mcp/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/libraz/formulon-mcp/compare/v0.11.0...v0.12.0
