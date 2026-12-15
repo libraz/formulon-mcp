@@ -72,6 +72,7 @@ Nothing in this section asks anything of you; read it when a checklist item or a
 - `yarn test` and `yarn test:coverage` build first. Running `vitest` directly uses whatever `dist/` already holds, so a source edit that is not rebuilt is not under test.
 - `ci.yml` does not run for a change that touches only documentation, such as `README.md` or this file; the maintainer reviews those by reading.
 - Sessions live in memory and disappear when the server stops; a test that needs a workbook opens its own session.
+- `src/session/ledger-access.ts` records which engine methods `formulon_workbook_call` treats as reads, generated from the engine's name ledger. After raising `@libraz/formulon`, regenerate it from the ledger of the engine tag the dependency pins: `yarn run build && python3 scripts/gen-ledger-access.py <formulon checkout>/tools/api/names.yaml` (needs PyYAML). A test in `test/workbook-api.test.js` fails until the table matches the installed engine's declarations.
 
 ## Reporting issues
 

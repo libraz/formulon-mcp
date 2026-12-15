@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { test } from "vitest";
+import { LEDGER_ACCESS } from "../dist/session/ledger-access.js";
 import {
   describeWorkbookApi,
   getWorkbookApiCatalog,
   searchWorkbookApi,
   WORKBOOK_API_MAX_LIMIT,
 } from "../dist/workbook-api.js";
+import { ledgerDrift, REGEN_COMMAND } from "./helpers/ledger-drift.js";
 import { textPayload, withClient } from "./helpers/mcp.js";
 
 const require = createRequire(import.meta.url);
@@ -207,4 +209,12 @@ test("registers the API catalog as a session-free MCP tool", async () => {
     );
     assert.equal(bare.methods[0].name, "addTable");
   });
+});
+
+test("the method access table matches the installed engine declarations", () => {
+  const { covered, unrecorded, stale } = ledgerDrift(LEDGER_ACCESS);
+  assert.ok(covered > 0);
+  const regen = `regenerate src/session/ledger-access.ts with: ${REGEN_COMMAND}`;
+  assert.deepEqual(unrecorded, [], `methods the access table does not classify; ${regen}`);
+  assert.deepEqual(stale, [], `access table names the engine no longer declares; ${regen}`);
 });
