@@ -51,11 +51,13 @@ ACCESSOR_VERBS = {
     "drawing",
     "picture",
     "chart",
+    "chartsheet_chart",
     "shape",
     "slicer",
     "ooxml",
     "sheet_iterator",
     "raw_sheet_count",
+    "sheet_kind",
 }
 
 
