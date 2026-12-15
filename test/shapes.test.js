@@ -88,14 +88,22 @@ test.each(INSERT_CASES)(
       const textBox = kind === "textBox";
       const baseline = insertSessionShape("shape-frame-insert", 0, { ...BOX, textBox }).placed;
       const input = { ...BOX, textBox, text: "Note" };
-      if (textAnchor !== "omit") input.textAnchor = textAnchor;
-      if (textAlign !== "omit") input.textAlign = textAlign;
+      if (textAnchor !== "omit") {
+        input.textAnchor = textAnchor;
+      }
+      if (textAlign !== "omit") {
+        input.textAlign = textAlign;
+      }
       if (inset !== "omit") {
         input.textInsetLeft = INSETS[inset];
         input.textInsetBottom = INSETS[inset];
       }
-      if (fontSize !== "omit") input.fontSize = FONT_SIZES[fontSize];
-      if (fontColor !== "omit") input.fontColor = "#112233";
+      if (fontSize !== "omit") {
+        input.fontSize = FONT_SIZES[fontSize];
+      }
+      if (fontColor !== "omit") {
+        input.fontColor = "#112233";
+      }
       const shape = insertSessionShape("shape-frame-insert", 0, input).placed;
 
       assert.equal(shape.textAnchor, textAnchor === "omit" ? baseline.textAnchor : textAnchor);
@@ -106,12 +114,16 @@ test.each(INSERT_CASES)(
       assert.equal(shape.textInsetTop, baseline.textInsetTop);
       const size = fontSize === "omit" ? baseline.effective.fontSize : FONT_SIZES[fontSize];
       assert.equal(shape.effective.fontSize, size);
-      if (fontSize !== "omit") assert.equal(shape.fontSize, size);
+      if (fontSize !== "omit") {
+        assert.equal(shape.fontSize, size);
+      }
       assert.equal(
         shape.effective.fontColor,
         fontColor === "omit" ? baseline.effective.fontColor : "#112233",
       );
-      if (fontColor !== "omit") assert.equal(shape.fontColor, "#112233");
+      if (fontColor !== "omit") {
+        assert.equal(shape.fontColor, "#112233");
+      }
     });
   },
 );
@@ -179,9 +191,15 @@ test.each(UPDATE_CASES)(
       const patch = {};
       keys.forEach((key, index) => {
         const state = states[index];
-        if (state === "set" || state === "hex") patch[key] = CHANGED[key];
-        if (state === "none") patch[key] = "none";
-        if (state === "null") patch[key] = null;
+        if (state === "set" || state === "hex") {
+          patch[key] = CHANGED[key];
+        }
+        if (state === "none") {
+          patch[key] = "none";
+        }
+        if (state === "null") {
+          patch[key] = null;
+        }
       });
       const shape = updateSessionShape("shape-frame-update", 0, id, patch).placed;
 
@@ -198,10 +216,18 @@ test.each(UPDATE_CASES)(
         assert.equal(read(shape, key), expected, key);
       });
       // A cleared paint draws the style's again; a cleared font key falls back to the style.
-      if (states[5] === "null") assert.equal(shape.effective.fill, styled.effective.fill);
-      if (states[6] === "null") assert.equal(shape.effective.line, styled.effective.line);
-      if (states[3] === "null") assert.equal(shape.effective.fontSize, 11);
-      if (states[4] === "null") assert.equal(shape.effective.fontColor, "#FFFFFF");
+      if (states[5] === "null") {
+        assert.equal(shape.effective.fill, styled.effective.fill);
+      }
+      if (states[6] === "null") {
+        assert.equal(shape.effective.line, styled.effective.line);
+      }
+      if (states[3] === "null") {
+        assert.equal(shape.effective.fontSize, 11);
+      }
+      if (states[4] === "null") {
+        assert.equal(shape.effective.fontColor, "#FFFFFF");
+      }
     });
   },
 );
