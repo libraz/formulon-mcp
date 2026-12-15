@@ -18,10 +18,7 @@ export type FormulaAuditOptions = {
 
 export type Axis = "vertical" | "horizontal";
 export type FindingType =
-  | "constant_in_formula_run"
-  | "blank_in_formula_run"
-  | "formula_pattern_outlier"
-  | "formula_error";
+  "constant_in_formula_run" | "blank_in_formula_run" | "formula_pattern_outlier" | "formula_error";
 
 export type AuditRange = {
   startRow: number;

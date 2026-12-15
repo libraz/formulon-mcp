@@ -98,12 +98,7 @@ export type SpacerBlock = BlockBase & {
 };
 
 export type DocumentBlock =
-  | TitleBlock
-  | TextBlock
-  | FieldsBlock
-  | TableBlock
-  | SummaryBlock
-  | SpacerBlock;
+  TitleBlock | TextBlock | FieldsBlock | TableBlock | SummaryBlock | SpacerBlock;
 
 export type DocumentTheme = {
   /** Base font applied to every cell the document writes. */

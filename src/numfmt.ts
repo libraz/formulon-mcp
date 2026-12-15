@@ -9,13 +9,7 @@
 
 /** Broad semantic class of an Excel number format. */
 export type NumberFormatKind =
-  | "date"
-  | "datetime"
-  | "time"
-  | "currency"
-  | "percent"
-  | "number"
-  | "general";
+  "date" | "datetime" | "time" | "currency" | "percent" | "number" | "general";
 
 /** Decoded annotation for a formatted numeric cell. */
 export type NumberFormatInfo = {
