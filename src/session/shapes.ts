@@ -5,40 +5,74 @@ import type {
   ChartLinePatch,
   DrawingAnchor,
   DrawingAnchorInput,
+  DrawingColor,
   DrawingPatch,
   Shape,
+  ShapeEffectiveStyle,
   ShapePatch,
 } from "@libraz/formulon";
 import { parseCellRef } from "../a1.js";
 import {
   AnchorKind,
   ColorKind,
+  FontScheme,
   findSheetIndex,
+  ShapeTextAlign,
+  ShapeTextAnchor,
   StatusCode,
   sheetAt,
   statusError,
 } from "../formulon.js";
 import { formatColor, parseColor } from "../styles/input.js";
 import { describePlacement, emuSize, type ImageLength, KIND_NAMES, lengthToEmu } from "./images.js";
-import { assertInGrid, sheetName } from "./shared.js";
+import { assertInGrid, lowerFirst, sheetName } from "./shared.js";
 import { getSession, publicInfo, touch } from "./state.js";
 
 const EMU_PER_POINT = 12_700;
 
+/** Tool spellings of an engine enum's members, indexed by ordinal. */
+function enumNames(values: Readonly<Record<string, number>>): readonly string[] {
+  const names: string[] = [];
+  for (const [name, value] of Object.entries(values)) {
+    names[value] = lowerFirst(name);
+  }
+  return names;
+}
+
+export const SHAPE_TEXT_ANCHORS = enumNames(ShapeTextAnchor);
+export const SHAPE_TEXT_ALIGNS = enumNames(ShapeTextAlign);
+const FONT_SCHEME_NAMES = enumNames(FontScheme);
+
 /** A solid `#RRGGBB` colour or `none`; shapes carry no alpha. */
 export type ShapePaintInput = string;
 
+/** `null` clears a key on update: paint goes back to the shape style's, a text key to Excel's default. */
 export type ShapeFields = {
   geometry?: string;
   text?: string;
   textBox?: boolean;
   name?: string;
-  fill?: ShapePaintInput;
-  line?: ShapePaintInput;
-  lineWidth?: ImageLength;
+  fill?: ShapePaintInput | null;
+  line?: ShapePaintInput | null;
+  lineWidth?: ImageLength | null;
   rotation?: number;
   hidden?: boolean;
+  textAnchor?: string | null;
+  textAlign?: string | null;
+  textInsetLeft?: ImageLength | null;
+  textInsetTop?: ImageLength | null;
+  textInsetRight?: ImageLength | null;
+  textInsetBottom?: ImageLength | null;
+  fontSize?: number | null;
+  fontColor?: string | null;
 };
+
+const TEXT_INSETS = [
+  ["textInsetLeft", "textInsetLeftPt"],
+  ["textInsetTop", "textInsetTopPt"],
+  ["textInsetRight", "textInsetRightPt"],
+  ["textInsetBottom", "textInsetBottomPt"],
+] as const;
 
 export type ShapePlacementInput = {
   anchor?: string;
@@ -54,7 +88,20 @@ export type ShapeInsertInput = ShapeFields & ShapePlacementInput & { anchor: str
 type Session = ReturnType<typeof getSession>;
 type ShapeFieldsSpec = Pick<
   ShapePatch,
-  "presetGeometry" | "text" | "textBox" | "fill" | "line" | "rotationDeg"
+  | "presetGeometry"
+  | "text"
+  | "textBox"
+  | "fill"
+  | "line"
+  | "rotationDeg"
+  | "textAnchor"
+  | "textAlign"
+  | "textInsetLeftPt"
+  | "textInsetTopPt"
+  | "textInsetRightPt"
+  | "textInsetBottomPt"
+  | "fontSizePt"
+  | "fontColor"
 > &
   Pick<DrawingPatch, "name" | "hidden">;
 
@@ -70,18 +117,43 @@ function sheetCell(ref: string, label: string) {
   return cell;
 }
 
-function paint(spec: ShapePaintInput, label: string): ChartFillPatch {
-  if (spec.trim().toLowerCase() === "none") {
-    return { none: true };
-  }
+function opaqueColor(spec: string, label: string, alternatives: string): string {
   const argb = parseColor(spec);
   if (argb >>> 24 !== 0xff) {
     throw statusError(
       StatusCode.InvalidArgument,
-      `${label} must be an opaque #RRGGBB colour or none: ${spec}`,
+      `${label} must be an opaque #RRGGBB colour${alternatives}: ${spec}`,
     );
   }
-  return { color: formatColor(argb), none: false };
+  return formatColor(argb);
+}
+
+function paint(spec: ShapePaintInput, label: string): ChartFillPatch {
+  if (spec.trim().toLowerCase() === "none") {
+    return { none: true };
+  }
+  return { color: opaqueColor(spec, label, " or none"), none: false };
+}
+
+function enumValue(name: string, names: readonly string[], label: string): number {
+  const value = names.indexOf(name);
+  if (value < 0) {
+    throw statusError(
+      StatusCode.InvalidArgument,
+      `${label} must be one of ${names.join(", ")}: ${name}`,
+    );
+  }
+  return value;
+}
+
+/** A colour as the file states it: `#RRGGBB` for an RGB base, `other` for a theme colour or transforms. */
+function describeColor(color: DrawingColor | null): string | undefined {
+  if (color === null) {
+    return undefined;
+  }
+  return color.base.kind === ColorKind.Rgb && color.transforms.length === 0
+    ? formatColor(color.base.argb)
+    : "other";
 }
 
 function describePaint(paintState: ChartFill | ChartLine | null): string | undefined {
@@ -97,12 +169,66 @@ function describePaint(paintState: ChartFill | ChartLine | null): string | undef
   return paintState.other || paintState.color ? "other" : undefined;
 }
 
+/** A drawn colour as Excel renders it, opaque; `other` when the engine cannot resolve it. */
+function renderedColor(color: DrawingColor | null): string {
+  const argb = color?.resolved?.argb;
+  return argb === undefined ? "other" : formatColor(argb);
+}
+
+function renderedPaint(paintState: ChartFill | ChartLine): string {
+  if (paintState.none) {
+    return "none";
+  }
+  return paintState.other ? "other" : renderedColor(paintState.color);
+}
+
+/** What a shape draws after its style resolves against the theme; a group has no style of its own. */
+function describeEffective(style: ShapeEffectiveStyle | null) {
+  if (style === null) {
+    return undefined;
+  }
+  const widthPt = style.line.none ? null : style.line.widthPt;
+  return {
+    fill: renderedPaint(style.fill),
+    line: renderedPaint(style.line),
+    ...(widthPt ? { lineWidth: emuSize(widthPt * EMU_PER_POINT) } : {}),
+    fontColor: renderedColor(style.fontColor),
+    fontSize: style.fontSizePt,
+    fontScheme: FONT_SCHEME_NAMES[style.fontScheme] ?? "none",
+  };
+}
+
+function describeTextFrame(properties: ReturnType<Shape["getProperties"]>) {
+  const frame: Record<string, unknown> = {};
+  if (properties.textAnchor !== null) {
+    frame.textAnchor = SHAPE_TEXT_ANCHORS[properties.textAnchor];
+  }
+  if (properties.textAlign !== null) {
+    frame.textAlign = SHAPE_TEXT_ALIGNS[properties.textAlign];
+  }
+  for (const [key, engineKey] of TEXT_INSETS) {
+    const insetPt = properties[engineKey];
+    if (insetPt !== null) {
+      frame[key] = emuSize(insetPt * EMU_PER_POINT);
+    }
+  }
+  if (properties.fontSizePt !== null) {
+    frame.fontSize = properties.fontSizePt;
+  }
+  const fontColor = describeColor(properties.fontColor);
+  if (fontColor) {
+    frame.fontColor = fontColor;
+  }
+  return frame;
+}
+
 function describeShape(shape: Shape) {
   const properties = shape.getProperties();
   const base = shape.getDrawingProperties();
   const fill = describePaint(properties.fill);
   const line = describePaint(properties.line);
   const widthPt = properties.line?.widthPt;
+  const effective = describeEffective(shape.getEffectiveStyle());
   return {
     objectId: base.objectId,
     kind: KIND_NAMES[base.kind] ?? "other",
@@ -116,6 +242,8 @@ function describeShape(shape: Shape) {
     ...(widthPt ? { lineWidth: emuSize(widthPt * EMU_PER_POINT) } : {}),
     ...(properties.rotationDeg ? { rotation: properties.rotationDeg } : {}),
     ...(base.hidden ? { hidden: true } : {}),
+    ...describeTextFrame(properties),
+    ...(effective ? { effective } : {}),
   };
 }
 
@@ -134,15 +262,51 @@ function fieldsSpec(fields: ShapeFields): ShapeFieldsSpec {
     spec.name = fields.name;
   }
   if (fields.fill !== undefined) {
-    spec.fill = paint(fields.fill, "fill");
+    spec.fill = fields.fill === null ? null : paint(fields.fill, "fill");
   }
-  if (fields.line !== undefined || fields.lineWidth !== undefined) {
+  if (fields.line === null) {
+    if (fields.lineWidth !== undefined) {
+      throw statusError(
+        StatusCode.InvalidArgument,
+        "line null clears the whole outline; lineWidth cannot be stated with it",
+      );
+    }
+    spec.line = null;
+  } else if (fields.line !== undefined || fields.lineWidth !== undefined) {
     const line: { -readonly [K in keyof ChartLinePatch]: ChartLinePatch[K] } =
       fields.line === undefined ? {} : paint(fields.line, "line");
     if (fields.lineWidth !== undefined) {
-      line.widthPt = lengthToEmu(fields.lineWidth, "lineWidth") / EMU_PER_POINT;
+      line.widthPt =
+        fields.lineWidth === null
+          ? null
+          : lengthToEmu(fields.lineWidth, "lineWidth") / EMU_PER_POINT;
     }
     spec.line = line;
+  }
+  if (fields.textAnchor !== undefined) {
+    spec.textAnchor =
+      fields.textAnchor === null
+        ? null
+        : (enumValue(fields.textAnchor, SHAPE_TEXT_ANCHORS, "textAnchor") as ShapeTextAnchor);
+  }
+  if (fields.textAlign !== undefined) {
+    spec.textAlign =
+      fields.textAlign === null
+        ? null
+        : (enumValue(fields.textAlign, SHAPE_TEXT_ALIGNS, "textAlign") as ShapeTextAlign);
+  }
+  for (const [key, engineKey] of TEXT_INSETS) {
+    const inset = fields[key];
+    if (inset !== undefined) {
+      spec[engineKey] = inset === null ? null : lengthToEmu(inset, key) / EMU_PER_POINT;
+    }
+  }
+  if (fields.fontSize !== undefined) {
+    spec.fontSizePt = fields.fontSize;
+  }
+  if (fields.fontColor !== undefined) {
+    spec.fontColor =
+      fields.fontColor === null ? null : opaqueColor(fields.fontColor, "fontColor", "");
   }
   if (fields.rotation !== undefined) {
     if (!Number.isFinite(fields.rotation)) {

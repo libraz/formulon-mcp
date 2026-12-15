@@ -81,6 +81,8 @@ export {
   insertSessionShape,
   listSessionShapes,
   removeSessionShape,
+  SHAPE_TEXT_ALIGNS,
+  SHAPE_TEXT_ANCHORS,
   updateSessionShape,
 } from "./session/shapes.js";
 export type {

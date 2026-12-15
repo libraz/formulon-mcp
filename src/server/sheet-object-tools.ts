@@ -12,12 +12,15 @@ import {
   removeSessionDataTable,
   removeSessionShape,
   removeSessionSparklines,
+  SHAPE_TEXT_ALIGNS,
+  SHAPE_TEXT_ANCHORS,
   updateSessionShape,
   updateSessionSparklines,
 } from "../sessions.js";
 import { fail, imageLengthSchema, ok, sheetInputSchema } from "./shared.js";
 
 const paintSchema = z.string().describe("Opaque #RRGGBB colour, or none.");
+const textInsetSchema = imageLengthSchema.nullable().optional();
 const colorSchema = z.string().describe("#RRGGBB or #AARRGGBB colour.");
 const axisBoundSchema = z
   .union([z.enum(["individual", "group"]), z.number().finite()])
@@ -30,7 +33,7 @@ export function registerSheetObjectTools(server: McpServer): void {
     {
       title: "Shape operation",
       description:
-        "List, insert, update, or remove drawing shapes, text boxes and connectors (lines, arrows). Insert places a one-cell shape at anchor with width and height, or a two-cell shape spanning anchor to `to`. An update changes only what it states, keeps the anchor kind, and moves or resizes the shape when a placement field is given. Shapes have no stacking-order control; pictures and charts are handled by formulon_image_operation.",
+        "List, insert, update, or remove drawing shapes, text boxes and connectors (lines, arrows). Insert places a one-cell shape at anchor with width and height, or a two-cell shape spanning anchor to `to`, as Excel's Insert command does: the shape carries Excel's shape style, so with no fill or line it draws the theme's accent fill and outline (a text box draws white with a grey outline), and an unnamed shape takes Excel's name in the workbook locale, for example Rectangle 1 or TextBox 2. An update changes only what it states, keeps the anchor kind, and moves or resizes the shape when a placement field is given. A paint of none draws nothing; null on update clears the shape's own value, so paint returns to the style's and a text key to Excel's default. Each listed shape reports its own stated values and, under effective, the fill, line and font it is drawn with. Shapes have no stacking-order control; pictures and charts are handled by formulon_image_operation.",
       inputSchema: {
         ...sheetInputSchema,
         operation: z.enum(["list", "insert", "update", "remove"]),
@@ -61,11 +64,46 @@ export function registerSheetObjectTools(server: McpServer): void {
         text: z.string().optional().describe("Shape text; newlines separate paragraphs."),
         textBox: z.boolean().optional().describe("Mark the shape as a text box."),
         name: z.string().optional(),
-        fill: paintSchema.optional(),
-        line: paintSchema.optional().describe("Outline colour as opaque #RRGGBB, or none."),
-        lineWidth: imageLengthSchema.optional().describe("Outline width."),
+        fill: paintSchema
+          .nullable()
+          .optional()
+          .describe("Fill as opaque #RRGGBB, or none; null draws the style's fill."),
+        line: paintSchema
+          .nullable()
+          .optional()
+          .describe("Outline colour as opaque #RRGGBB, or none; null draws the style's outline."),
+        lineWidth: imageLengthSchema
+          .nullable()
+          .optional()
+          .describe("Outline width; null draws the style's width."),
         rotation: z.number().finite().optional().describe("Clockwise rotation in degrees."),
         hidden: z.boolean().optional(),
+        textAnchor: z
+          .enum(SHAPE_TEXT_ANCHORS as [string, ...string[]])
+          .nullable()
+          .optional()
+          .describe("Vertical position of the text in the shape; null is Excel's default, top."),
+        textAlign: z
+          .enum(SHAPE_TEXT_ALIGNS as [string, ...string[]])
+          .nullable()
+          .optional()
+          .describe("Alignment of every paragraph; null is Excel's default, left."),
+        textInsetLeft: textInsetSchema.describe("Left text margin; null is Excel's 7.2pt."),
+        textInsetTop: textInsetSchema.describe("Top text margin; null is Excel's 3.6pt."),
+        textInsetRight: textInsetSchema.describe("Right text margin; null is Excel's 7.2pt."),
+        textInsetBottom: textInsetSchema.describe("Bottom text margin; null is Excel's 3.6pt."),
+        fontSize: z
+          .number()
+          .min(1)
+          .max(4000)
+          .nullable()
+          .optional()
+          .describe("Character size in points for all text; null is the style's, 11pt."),
+        fontColor: z
+          .string()
+          .nullable()
+          .optional()
+          .describe("Opaque #RRGGBB colour for all text; null is the style's colour."),
       },
     },
     ({ sessionId, sheet, operation, objectId, anchor, ...fields }) => {
